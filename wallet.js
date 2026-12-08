@@ -19,6 +19,16 @@ function toMinor(text) {
 
 export function createWallet(request, sync) {
   let model = null, scope = "pilot", busy = false, signature = "";
+  let uncertainIntent = null;
+  const storageKey = "conex.fuel.unconfirmedTap." + location.pathname;
+  try { uncertainIntent = JSON.parse(sessionStorage.getItem(storageKey)); } catch {}
+  function remember(intent) {
+    uncertainIntent = intent;
+    try {
+      if (intent) sessionStorage.setItem(storageKey, JSON.stringify(intent));
+      else sessionStorage.removeItem(storageKey);
+    } catch {}
+  }
   function clear() {
     model = null; scope = "pilot"; busy = false; signature = "";
     el("wallet-message").textContent = ""; el("wallet-balance").textContent = "—";
@@ -45,9 +55,11 @@ export function createWallet(request, sync) {
       };
       el("wallet-message").textContent = messages[action];
       if (action === "authorizeNextTap") {
+        remember(null);
         el("tap-form-panel").open = false; el("tap-amount").value = "";
       }
     } catch (err) {
+      if (action === "authorizeNextTap" && err.status >= 400 && err.status < 500 && err.status !== 429) remember(null);
       if (model?.memberLabel === startedFor) el("wallet-message").textContent = err.status ? err.message : "Could not confirm the result. Check your wallet activity before trying again.";
     } finally {
       busy = false; await sync(); draw(true);
@@ -113,7 +125,10 @@ export function createWallet(request, sync) {
     if(!amountMinor || amountMinor > (model?.wallets?.[scope]?.balanceMinor || 0)) {
       el("wallet-message").textContent="Enter a positive amount within your prepaid balance, using up to two decimal places.";return;
     }
-    act("authorizeNextTap",{scope,stationId:el("tap-site").value,fuel:el("tap-fuel").value,amountMinor});
+    const fields = {scope,stationId:el("tap-site").value,fuel:el("tap-fuel").value,amountMinor};
+    const match = JSON.stringify([model.memberLabel, fields]);
+    if (uncertainIntent?.match !== match) remember({match, requestId:crypto.randomUUID()});
+    act("authorizeNextTap",{...fields,requestId:uncertainIntent.requestId});
   });
   return {clear,render(next){
     if(model && model.memberLabel!==next.memberLabel) clear();
