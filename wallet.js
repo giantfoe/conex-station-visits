@@ -19,6 +19,12 @@ function toMinor(text) {
 
 export function createWallet(request, sync) {
   let model = null, scope = "pilot", busy = false, signature = "";
+  let expiryTimer, approvingId = null;
+  const finishedPayments = new Set();
+  const demoNote = node("p", "", "updated");
+  demoNote.id = "demo-station-note";
+  demoNote.hidden = true;
+  el("scope-field").after(demoNote);
   let uncertainIntent = null;
   const storageKey = "conex.fuel.unconfirmedTap." + location.pathname;
   try { uncertainIntent = JSON.parse(sessionStorage.getItem(storageKey)); } catch {}
@@ -31,9 +37,11 @@ export function createWallet(request, sync) {
   }
   function clear() {
     model = null; scope = "pilot"; busy = false; signature = "";
+    clearTimeout(expiryTimer); approvingId = null; finishedPayments.clear();
     el("wallet-message").textContent = ""; el("wallet-balance").textContent = "—";
     for (const id of ["pay-requests","tap-permits","wallet-entries","tap-fuel","tap-site"]) el(id).replaceChildren();
     el("tap-form-panel").open = false; el("tap-form-panel").hidden = true; el("scope-field").hidden = true;
+    demoNote.hidden = true;
     el("tap-amount").value = "";
   }
   function button(label, className, handler) {
@@ -44,14 +52,17 @@ export function createWallet(request, sync) {
     if (busy || !model || !navigator.onLine) return;
     const startedFor = model.memberLabel;
     busy = true;
-    el("wallet-message").textContent = "Contacting CONEX…";
+    approvingId = action === "approvePayment" ? fields.paymentId : null;
+    el("wallet-message").textContent = approvingId ? "Checking your payment with CONEX…" : "Contacting CONEX…";
     draw(true);
     try {
       const result = await request(action, fields);
       if (model?.memberLabel !== startedFor) return;
+      if (fields.paymentId && result.paymentId !== fields.paymentId) throw new Error("Unconfirmed payment");
+      if (fields.paymentId && result.status !== "pending") finishedPayments.add(fields.paymentId);
       const messages = {
-        approvePayment: result.status === "approved" ? "Paid. Your fuel receipt is in this pass." : "Payment status: " + result.status,
-        declinePayment: "Payment declined.", authorizeNextTap: "Ready for one matching tap.", cancelNextTap: "Tap authorisation cancelled."
+        approvePayment: result.status === "approved" && result.receipt?.reference ? "Paid. Receipt " + result.receipt.reference + " is in Activity." : result.reason || "Check Activity for the payment result.",
+        declinePayment: result.reason || "Check Activity for the payment result.", authorizeNextTap: "Ready for one matching tap.", cancelNextTap: "Tap authorisation cancelled."
       };
       el("wallet-message").textContent = messages[action];
       if (action === "authorizeNextTap") {
@@ -60,19 +71,24 @@ export function createWallet(request, sync) {
       }
     } catch (err) {
       if (action === "authorizeNextTap" && err.status >= 400 && err.status < 500 && err.status !== 429) remember(null);
-      if (model?.memberLabel === startedFor) el("wallet-message").textContent = err.status ? err.message : "Could not confirm the result. Check your wallet activity before trying again.";
+      if (model?.memberLabel === startedFor) el("wallet-message").textContent = err.status ? err.message : "Could not confirm the result. Check Activity for a receipt. If the same request is still pending, you can retry it.";
     } finally {
-      busy = false; await sync(); draw(true);
+      busy = false; approvingId = null; draw(true); await sync();
     }
   }
   function renderPending(row) {
     const box = node("article", undefined, "payment-request");
+    const designated = Boolean(model.demoFuelStations?.length);
     box.append(node("h3", "Pay " + price(row.amountMinor) + " for " + row.fuel.toLowerCase() + "?"),
       node("p", row.station + " · " + litres.format(row.volumeMl / 1000) + " L at " + price(row.priceMinor) + "/L" + (row.scope === "qa" ? " · Verification payment" : "")));
     const balance = model.wallets?.[row.scope]?.balanceMinor;
-    if (Number.isSafeInteger(balance)) box.append(node("p", "Balance " + price(balance) + (balance >= row.amountMinor ? " · After payment " + price(balance - row.amountMinor) : " · Top up to pay this request.")));
-    const approve = button("Pay " + price(row.amountMinor), "primary", () => act("approvePayment", {paymentId:row.paymentId}));
-    if (balance < row.amountMinor || Date.parse(row.expiresAt) <= Date.now()) approve.disabled = true;
+    const balanceName = row.scope === "pilot" ? "Pilot balance" : designated ? "Demo fuel balance" : "Verification balance";
+    if (Number.isSafeInteger(balance)) box.append(node("p", balanceName + " " + price(balance) + (balance >= row.amountMinor ? " · After payment " + price(balance - row.amountMinor) : " · Insufficient funds.")));
+    if (row.scope === "pilot" && designated) {
+      box.append(node("p", "To use demo fuel credit, start a new sale and tap again at " + model.demoFuelStations[0].station + "."));
+    }
+    const approve = button(approvingId === row.paymentId ? "Checking payment…" : "Pay " + price(row.amountMinor), "primary", () => act("approvePayment", {paymentId:row.paymentId}));
+    if (!Number.isSafeInteger(balance) || balance < row.amountMinor || Date.parse(row.expiresAt) <= Date.now()) approve.disabled = true;
     box.append(approve, button("Decline", "text-button", () => act("declinePayment", {paymentId:row.paymentId})));
     return box;
   }
@@ -85,15 +101,32 @@ export function createWallet(request, sync) {
   function draw(force=false) {
     if (!model) return;
     const wallets = model.wallets || {};
-    const pending = (model.pendingPayments || []).filter(p=>p.status === "pending" && Date.parse(p.expiresAt)>Date.now());
+    const pending = (model.pendingPayments || []).filter(p=>p.status === "pending" && !finishedPayments.has(p.paymentId) && Date.parse(p.expiresAt)>Date.now());
     const permits = (model.nextTapAuthorizations || []).filter(p=>Date.parse(p.expiresAt)>Date.now());
-    const qa = Boolean(wallets.qa?.entries?.length || wallets.qa?.balanceMinor || pending.some(p=>p.scope==="qa") || permits.some(p=>p.scope==="qa"));
+    const demoStations = model.demoFuelStations || [];
+    const qa = Boolean(demoStations.length || wallets.qa?.entries?.length || wallets.qa?.balanceMinor || pending.some(p=>p.scope==="qa") || permits.some(p=>p.scope==="qa"));
     if (!qa) scope = "pilot";
-    const key=JSON.stringify([model.memberLabel, model.linked, wallets, pending, permits, model.paymentSites, busy, scope, navigator.onLine]);
+    const key=JSON.stringify([model.memberLabel, model.linked, wallets, pending, permits, model.paymentSites, demoStations, busy, scope, navigator.onLine]);
     if (!force && key===signature) return; signature=key;
+    clearTimeout(expiryTimer);
+    const expiresNext = [...pending,...permits].sort((a,b)=>Date.parse(a.expiresAt)-Date.parse(b.expiresAt))[0];
+    if (expiresNext) {
+      expiryTimer = setTimeout(()=>{
+        if (expiresNext.paymentId && !busy) el("wallet-message").textContent = "The payment window ended. Check Activity for a receipt before starting a new tap.";
+        draw(true); void sync();
+      }, Math.max(0,Date.parse(expiresNext.expiresAt)-Date.now()+1));
+    }
     el("scope-field").hidden = !qa; el("wallet-scope").value = scope;
+    el("wallet-scope").querySelector('option[value="qa"]').textContent = demoStations.length ? "Demo fuel wallet" : "Verification wallet";
+    const stationNames = [...new Set(demoStations.map(site=>site.station))];
+    demoNote.hidden = !stationNames.length;
+    demoNote.textContent = stationNames.length ? "This card uses demo fuel credit at " + stationNames.join(", ") + "." : "";
     const account = wallets[scope];
-    el("balance-label").textContent = scope === "qa" ? "Verification prepaid balance" : "Prepaid balance";
+    const demo = scope === "qa" && demoStations.length > 0;
+    el("balance-label").textContent = demo ? "Demo fuel balance" : scope === "qa" ? "Verification prepaid balance" : "Prepaid balance";
+    el("add-funds").querySelector("p").textContent = scope === "qa"
+      ? "Give the operator your funding ID to add test fuel credit to this wallet."
+      : "Give CONEX your funding ID when you top up. The operator credits your wallet after confirming the funds received.";
     el("wallet-balance").textContent = Number.isSafeInteger(account?.balanceMinor) ? price(account.balanceMinor) : "—";
     el("pay-requests").replaceChildren(...pending.map(renderPending));
     el("tap-permits").replaceChildren(...permits.map(p=>{
@@ -111,7 +144,8 @@ export function createWallet(request, sync) {
     el("tap-form-panel").hidden = !model.linked || !sites.length || !account || permits.some(p=>p.scope===scope);
     el("tap-authorise").disabled = busy || !navigator.onLine || !account?.balanceMinor;
     const items=(account?.entries || []).map(e=>{
-      const line=node("div",undefined,"wallet-entry"), label=node("span", e.kind==="credit" ? "Top-up" : "Fuel payment");
+      const line=node("div",undefined,"wallet-entry");
+      const label=node("span", e.kind==="credit" ? (demo ? "Demo fuel credit" : "Top-up") : (demo ? "Demo fuel payment" : "Fuel payment"));
       label.append(node("small",(e.station || "CONEX") + " · " + at(e.postedAt)));
       line.append(label,node("strong",(e.kind==="credit"?"+":"−")+price(Math.abs(e.amountMinor))));return line;
     });
@@ -132,6 +166,16 @@ export function createWallet(request, sync) {
   });
   return {clear,render(next){
     if(model && model.memberLabel!==next.memberLabel) clear();
+    for (const id of finishedPayments) {
+      if (!(next.pendingPayments || []).some(item=>item.paymentId === id)) finishedPayments.delete(id);
+    }
+    const hadDemo = Boolean(model?.demoFuelStations?.length);
+    const hasDemo = Boolean(next.demoFuelStations?.length);
+    if (hasDemo !== hadDemo) {
+      scope = hasDemo ? "qa" : "pilot";
+      el("tap-form-panel").open = false;
+      el("tap-amount").value = "";
+    }
     model=next;draw();
   }};
 }
