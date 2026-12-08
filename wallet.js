@@ -1,0 +1,122 @@
+const currency = new Intl.NumberFormat("en-SL", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const litres = new Intl.NumberFormat("en-SL", {maximumFractionDigits: 3});
+const dateTime = new Intl.DateTimeFormat(undefined, {dateStyle:"medium",timeStyle:"short"});
+const price = minor => "NLe " + currency.format(minor / 100);
+const at = value => dateTime.format(new Date(value));
+const el = key => document.getElementById(key);
+
+function node(type, text, style) {
+  const result = document.createElement(type);
+  if (text !== undefined) result.textContent = text;
+  if (style) result.className = style;
+  return result;
+}
+
+function toMinor(text) {
+  const match = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(text.trim());
+  return match ? Number(match[1]) * 100 + Number((match[2] || "").padEnd(2, "0")) : 0;
+}
+
+export function createWallet(request, sync) {
+  let model = null, scope = "pilot", busy = false, signature = "";
+  function clear() {
+    model = null; scope = "pilot"; busy = false; signature = "";
+    el("wallet-message").textContent = ""; el("wallet-balance").textContent = "—";
+    for (const id of ["pay-requests","tap-permits","wallet-entries","tap-fuel","tap-site"]) el(id).replaceChildren();
+    el("tap-form-panel").open = false; el("tap-form-panel").hidden = true; el("scope-field").hidden = true;
+    el("tap-amount").value = "";
+  }
+  function button(label, className, handler) {
+    const b = node("button", label, className);
+    b.type = "button"; b.disabled = busy || !navigator.onLine; b.addEventListener("click", handler); return b;
+  }
+  async function act(action, fields) {
+    if (busy || !model || !navigator.onLine) return;
+    const startedFor = model.memberLabel;
+    busy = true;
+    el("wallet-message").textContent = "Contacting CONEX…";
+    draw(true);
+    try {
+      const result = await request(action, fields);
+      if (model?.memberLabel !== startedFor) return;
+      const messages = {
+        approvePayment: result.status === "approved" ? "Paid. Your fuel receipt is in this pass." : "Payment status: " + result.status,
+        declinePayment: "Payment declined.", authorizeNextTap: "Ready for one matching tap.", cancelNextTap: "Tap authorisation cancelled."
+      };
+      el("wallet-message").textContent = messages[action];
+      if (action === "authorizeNextTap") {
+        el("tap-form-panel").open = false; el("tap-amount").value = "";
+      }
+    } catch (err) {
+      if (model?.memberLabel === startedFor) el("wallet-message").textContent = err.status ? err.message : "Could not confirm the result. Check your wallet activity before trying again.";
+    } finally {
+      busy = false; await sync(); draw(true);
+    }
+  }
+  function renderPending(row) {
+    const box = node("article", undefined, "payment-request");
+    box.append(node("h3", "Pay " + price(row.amountMinor) + " for " + row.fuel.toLowerCase() + "?"),
+      node("p", row.station + " · " + litres.format(row.volumeMl / 1000) + " L at " + price(row.priceMinor) + "/L" + (row.scope === "qa" ? " · Verification payment" : "")));
+    const balance = model.wallets?.[row.scope]?.balanceMinor;
+    if (Number.isSafeInteger(balance)) box.append(node("p", "Balance " + price(balance) + (balance >= row.amountMinor ? " · After payment " + price(balance - row.amountMinor) : " · Top up to pay this request.")));
+    const approve = button("Pay " + price(row.amountMinor), "primary", () => act("approvePayment", {paymentId:row.paymentId}));
+    if (balance < row.amountMinor || Date.parse(row.expiresAt) <= Date.now()) approve.disabled = true;
+    box.append(approve, button("Decline", "text-button", () => act("declinePayment", {paymentId:row.paymentId})));
+    return box;
+  }
+  function refreshGrades() {
+    const selected = el("tap-fuel").value;
+    const site = model?.paymentSites?.find(s => s.scope === scope && s.stationId === el("tap-site").value);
+    el("tap-fuel").replaceChildren(...(site?.products || []).map(p => new Option(p.fuel + " · " + price(p.priceMinor) + "/L", p.fuel)));
+    if ([...el("tap-fuel").options].some(o=>o.value===selected)) el("tap-fuel").value=selected;
+  }
+  function draw(force=false) {
+    if (!model) return;
+    const wallets = model.wallets || {};
+    const pending = (model.pendingPayments || []).filter(p=>p.status === "pending" && Date.parse(p.expiresAt)>Date.now());
+    const permits = (model.nextTapAuthorizations || []).filter(p=>Date.parse(p.expiresAt)>Date.now());
+    const qa = Boolean(wallets.qa?.entries?.length || wallets.qa?.balanceMinor || pending.some(p=>p.scope==="qa") || permits.some(p=>p.scope==="qa"));
+    if (!qa) scope = "pilot";
+    const key=JSON.stringify([model.memberLabel, model.linked, wallets, pending, permits, model.paymentSites, busy, scope, navigator.onLine]);
+    if (!force && key===signature) return; signature=key;
+    el("scope-field").hidden = !qa; el("wallet-scope").value = scope;
+    const account = wallets[scope];
+    el("balance-label").textContent = scope === "qa" ? "Verification prepaid balance" : "Prepaid balance";
+    el("wallet-balance").textContent = Number.isSafeInteger(account?.balanceMinor) ? price(account.balanceMinor) : "—";
+    el("pay-requests").replaceChildren(...pending.map(renderPending));
+    el("tap-permits").replaceChildren(...permits.map(p=>{
+      const box = node("article",undefined,"payment-request");
+      box.append(node("h3","Ready to tap · " + price(p.amountMinor)),
+        node("p",p.station+" · "+p.fuel+" · Until "+new Date(p.expiresAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"})+(p.scope==="qa"?" · Verification":"")),
+        button("Cancel authorisation","text-button",()=>act("cancelNextTap",{id:p.id})));
+      return box;
+    }));
+    const sites = (model.paymentSites || []).filter(s=>s.scope===scope);
+    const savedSite = el("tap-site").value;
+    el("tap-site").replaceChildren(...sites.map(s=>new Option(s.station,s.stationId)));
+    if (sites.some(s=>s.stationId===savedSite)) el("tap-site").value=savedSite;
+    refreshGrades();
+    el("tap-form-panel").hidden = !model.linked || !sites.length || !account || permits.some(p=>p.scope===scope);
+    el("tap-authorise").disabled = busy || !navigator.onLine || !account?.balanceMinor;
+    const items=(account?.entries || []).map(e=>{
+      const line=node("div",undefined,"wallet-entry"), label=node("span", e.kind==="credit" ? "Top-up" : "Fuel payment");
+      label.append(node("small",(e.station || "CONEX") + " · " + at(e.postedAt)));
+      line.append(label,node("strong",(e.kind==="credit"?"+":"−")+price(Math.abs(e.amountMinor))));return line;
+    });
+    el("wallet-entries").replaceChildren(...(items.length ? items : [node("p",account ? "No wallet activity yet." : "Wallet activity is unavailable.")]));
+  }
+  el("wallet-scope").addEventListener("change",()=>{ scope=el("wallet-scope").value;draw(true); });
+  el("tap-site").addEventListener("change",refreshGrades);
+  el("tap-form").addEventListener("submit",event=>{
+    event.preventDefault();
+    const amountMinor=toMinor(el("tap-amount").value);
+    if(!amountMinor || amountMinor > (model?.wallets?.[scope]?.balanceMinor || 0)) {
+      el("wallet-message").textContent="Enter a positive amount within your prepaid balance, using up to two decimal places.";return;
+    }
+    act("authorizeNextTap",{scope,stationId:el("tap-site").value,fuel:el("tap-fuel").value,amountMinor});
+  });
+  return {clear,render(next){
+    if(model && model.memberLabel!==next.memberLabel) clear();
+    model=next;draw();
+  }};
+}

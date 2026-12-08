@@ -1,5 +1,5 @@
-const CACHE = "conex-visits-static-bbbf1a116abe-14cc49ef4dd9241b";
-const PUBLIC = ["/conex-station-visits/", "/conex-station-visits/app.css", "/conex-station-visits/app.js", "/conex-station-visits/member-transport.js", "/conex-station-visits/manifest.webmanifest", "/conex-station-visits/assets/conex-logo.png", "/conex-station-visits/assets/conex-favicon.png", "/conex-station-visits/assets/conex-station-photo.webp", "/conex-station-visits/assets/dm-sans.woff2", "/conex-station-visits/assets/icon-192.png", "/conex-station-visits/assets/icon-512.png", "/conex-station-visits/assets/apple-touch-icon.png"];
+const CACHE = "conex-visits-static-bbbf1a116abe-5ca5519cf561113a";
+const PUBLIC = ["/conex-station-visits/", "/conex-station-visits/app.css", "/conex-station-visits/app.js", "/conex-station-visits/wallet.js", "/conex-station-visits/member-transport.js", "/conex-station-visits/manifest.webmanifest", "/conex-station-visits/assets/conex-logo.png", "/conex-station-visits/assets/conex-favicon.png", "/conex-station-visits/assets/conex-station-photo.webp", "/conex-station-visits/assets/dm-sans.woff2", "/conex-station-visits/assets/icon-192.png", "/conex-station-visits/assets/icon-512.png", "/conex-station-visits/assets/apple-touch-icon.png"];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(PUBLIC)).then(() => self.skipWaiting()));
 });

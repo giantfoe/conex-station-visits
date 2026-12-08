@@ -27,8 +27,8 @@
     <section id="welcome" hidden aria-labelledby="welcome-heading">
       <div class="welcome-grid">
         <div class="intro">
-          <h1 id="welcome-heading">Your fuel<br>pass<span class="gold">.</span></h1>
-          <p class="lead">Keep your fuel receipts in one place. Link a contactless card and use it to identify your purchase at the station.</p>
+          <h1 id="welcome-heading">Your fuel<br>wallet<span class="gold">.</span></h1>
+          <p class="lead">Buy petrol or diesel with your CONEX prepaid balance and keep a receipt for every linked purchase.</p>
           <div class="join-actions">
             <button id="join" type="button" class="primary">Create my pass <span aria-hidden="true">→</span></button>
             <button id="restore-open" type="button" class="text-button">Restore membership</button>
@@ -39,19 +39,19 @@
       </div>
       <section aria-labelledby="station-guide" class="guide">
         <h2 id="station-guide">At the station</h2>
-        <ol class="steps"><li><strong>Show your code</strong><p>Open your pass and show the pairing code to the attendant.</p></li><li><strong>Tap your card</strong><p>Tap the card you want to use on the station reader to link it.</p></li><li><strong>Get your receipt</strong><p>When the attendant records your fuel sale, the amount, litres and receipt appear on your pass.</p></li></ol>
+        <ol class="steps"><li><strong>Show your code</strong><p>Open your pass and show the pairing code to the attendant.</p></li><li><strong>Tap your card</strong><p>Tap the card you want to use on the station reader to link it.</p></li><li><strong>Pay for fuel</strong><p>Choose your fuel and amount with the attendant. Tap the linked card and approve the request here, or authorise your next tap in advance.</p></li></ol>
       </section>
     </section>
 
     <section id="pass" hidden aria-labelledby="pass-heading">
-      <h1 id="pass-heading" class="page-title">My fuel pass</h1>
+      <h1 id="pass-heading" class="page-title">My fuel wallet</h1>
       <div class="member-grid">
-        <article class="pass-card" aria-label="CONEX fuel spending">
+        <article class="pass-card" aria-label="CONEX prepaid wallet">
           <div class="pass-mark"><img src="/conex-station-visits/assets/conex-logo.png" width="42" height="42" alt=""><span>CONEX</span></div>
-          <p class="spend-label">Total fuel spend</p>
-          <div class="spend-value" id="fuel-spend">—</div>
+          <p class="spend-label" id="balance-label">Prepaid balance</p>
+          <div class="spend-value" id="wallet-balance">—</div>
           <p class="pass-measures"><span id="fuel-litres">—</span><span aria-hidden="true"> · </span><span id="fuel-count">—</span></p>
-          <div class="pass-foot"><span>Member pass</span><strong id="member-label"></strong></div>
+          <div class="pass-foot"><span>Funding ID</span><strong id="member-label"></strong></div>
         </article>
         <section class="link-panel" aria-labelledby="link-title">
           <span id="link-state" class="tag">Unlinked</span>
@@ -61,6 +61,24 @@
           <button id="pair" type="button" class="primary">Show pairing code <span aria-hidden="true">→</span></button>
         </section>
       </div>
+      <section class="wallet-actions" id="wallet-panel" aria-label="Pay with CONEX">
+        <label id="scope-field" class="scope-field" hidden>Wallet <select id="wallet-scope"><option value="pilot">CONEX prepaid</option><option value="qa">Verification wallet</option></select></label>
+        <div id="pay-requests"></div>
+        <div id="tap-permits"></div>
+        <details id="tap-form-panel" class="wallet-box" hidden>
+          <summary>Authorise my next tap</summary>
+          <p>Choose your station, fuel and exact amount. One matching tap can use your balance in the next two minutes.</p>
+          <form id="tap-form">
+            <label>Station<select id="tap-site" required></select></label>
+            <label>Fuel<select id="tap-fuel" required></select></label>
+            <label>Amount (NLe)<input id="tap-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required></label>
+            <button id="tap-authorise" class="primary" type="submit">Authorise one tap</button>
+          </form>
+        </details>
+        <details class="wallet-box"><summary>Add funds</summary><p>Give your funding ID above to CONEX when you top up. Your balance updates after the operator confirms the funds received.</p></details>
+        <details class="wallet-box"><summary>Wallet activity</summary><div id="wallet-entries"></div></details>
+        <p id="wallet-message" role="status" aria-live="polite"></p>
+      </section>
       <section id="recovery" class="recovery" hidden aria-labelledby="recovery-title">
         <h2 id="recovery-title">Save your recovery key</h2>
         <p id="recovery-detail">Save this private key before leaving this page. It opens the same pass on another phone or browser. Only show the pairing code to the attendant.</p>
@@ -74,6 +92,7 @@
       </section>
       <section aria-labelledby="receipts-heading" class="history fuel-history">
         <div class="section-head"><h2 id="receipts-heading">Fuel receipts</h2><button type="button" id="refresh" class="quiet">Refresh <span aria-hidden="true">↻</span></button></div>
+        <p class="sales-summary">Total fuel spend <strong id="fuel-spend">—</strong></p>
         <div id="sales"></div>
         <p id="empty-sales" class="empty"></p>
         <p id="sales-range" class="updated" hidden></p>
@@ -103,7 +122,7 @@
   <dialog id="help-dialog" aria-labelledby="help-title">
     <div class="dialog-head"><h2 id="help-title">Using your pass</h2><button id="close-help" class="close" aria-label="Close help" type="button">×</button></div>
     <h3>At the station</h3><p>Show the pairing code from your pass to the attendant, then tap your card. After linking, tap the same card before the attendant confirms your fuel sale. Some cards change their identifier between taps. If a return visit is missing, ask the attendant to check the card.</p>
-    <h3>Your pass on this phone</h3><p>Your pass stays in this browser. Save your recovery key when you create the pass. Use Restore membership with that key if you change phones, install the app, or clear browser data. Pay the attendant using your chosen tender. The linked card identifies which pass receives the fuel receipt.</p>
+    <h3>Your pass on this phone</h3><p>Your pass stays in this browser. Save your recovery key when you create the pass. Use Restore membership with that key if you change phones, install the app, or clear browser data. At a participating station, pay from your CONEX prepaid balance by approving the exact amount on this phone or authorising one matching tap in advance. Your bank account is never charged by this app.</p>
     <h3>Add to your home screen</h3><p>On iPhone, open this page in Safari, tap Share and choose Add to Home Screen. On Android, choose Install app or Add to Home screen from your browser menu. For a new pass, install first and create the pass from its icon.</p>
     <button id="install" class="primary" type="button" hidden>Install CONEX Fuel <span aria-hidden="true">↓</span></button>
   </dialog>

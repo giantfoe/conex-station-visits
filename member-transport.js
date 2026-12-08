@@ -33,7 +33,9 @@ export async function fetchMember(options, action) {
   const data = await response.json().catch(() => null);
   if (response.status === 401 && action !== "restore" && sentSession && currentSession() === sentSession) {
     temporarySession = null;
-    try { localStorage.removeItem(STORAGE_KEY); } catch { /* Private storage is optional while reading. */ }
+    try {
+      if (localStorage.getItem(STORAGE_KEY) === sentSession) localStorage.removeItem(STORAGE_KEY);
+    } catch { /* Storage may be unavailable when a session ends. */ }
   }
   if (data && typeof data === "object") {
     const session = data.memberSession;
@@ -48,6 +50,8 @@ export async function fetchMember(options, action) {
         temporarySession = session;
         data.sessionPersistenceFailed = true;
       }
+    } else if (response.ok && newSession && (!sentSession || action === "restore")) {
+      data.sessionPersistenceFailed = true;
     }
   }
   return {response, data};

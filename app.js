@@ -1,3 +1,4 @@
+import {createWallet} from "./wallet.js";
 import {fetchMember} from "./member-transport.js";
 
 const el = (id) => document.getElementById(id);
@@ -13,6 +14,7 @@ let revision = 0;
 let noticeSource = "";
 let installPrompt = null;
 let lastReceiptSet = null;
+const wallet = createWallet(request, sync);
 
 function notice(message, source = "sync", canRetry = true) {
   noticeSource = message ? source : "";
@@ -78,6 +80,7 @@ function signedOut() {
   el("visits").replaceChildren();
   el("sales").replaceChildren();
   lastReceiptSet = null;
+  wallet.clear();
   el("pair-block").hidden = true;
 }
 
@@ -126,7 +129,7 @@ function showVisits(rows) {
 
 const money = new Intl.NumberFormat("en-SL", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const quantity = new Intl.NumberFormat("en-SL", {maximumFractionDigits: 3});
-const tenderNames = {cash: "Cash", mobile_money: "Mobile money", external_card: "External card payment"};
+const tenderNames = {cash: "Cash", mobile_money: "Mobile money", external_card: "External card payment", conex_wallet: "CONEX prepaid balance"};
 
 function receiptElement(sale) {
   const details = document.createElement("details");
@@ -211,6 +214,7 @@ function profile(data) {
   showPairing();
   showVisits(data.visits);
   renderFuel(data);
+  wallet.render(data);
   el("empty-history").hidden = data.visits.length > 0;
   el("empty-history").textContent = data.total > 0 ? "No recent visits to display." : "Your first recorded station visit will appear here.";
   const range = data.total > data.visits.length && data.visits.length
@@ -380,7 +384,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) revealKey(false);
   else { showPairing(); sync(); }
 });
-setInterval(() => { if (member && !document.hidden) sync(); }, 7000);
+setInterval(() => { if (member && !document.hidden) sync(); }, 3500);
 setInterval(() => { if (pairing && !document.hidden) showPairing(); }, 1000);
 if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/conex-station-visits/sw.js", {scope: "/conex-station-visits/"}).catch(() => {});
 sync();
