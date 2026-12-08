@@ -7,18 +7,18 @@
   <meta name="theme-color" content="#fbfaf6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="Your CONEX visit pass. Link a contactless card at the station and keep track of your visits.">
+  <meta name="description" content="Your CONEX fuel pass, itemised fuel receipts and station visits.">
   <link rel="icon" href="/conex-station-visits/assets/conex-favicon.png">
   <link rel="apple-touch-icon" href="/conex-station-visits/assets/apple-touch-icon.png">
   <link rel="manifest" href="/conex-station-visits/manifest.webmanifest">
   <link rel="stylesheet" href="/conex-station-visits/app.css">
-  <title>CONEX Visits</title>
+  <title>CONEX Fuel</title>
   <script type="module" src="/conex-station-visits/app.js"></script>
 </head>
 <body>
   <a class="skip" href="#content">Skip to content</a>
   <header class="top"><div class="wrap nav">
-    <div class="brand" aria-label="CONEX Visits"><img src="/conex-station-visits/assets/conex-logo.png" alt="" width="40" height="40"><span class="brand-name">CONEX</span><span class="brand-product">Visits</span></div>
+    <div class="brand" aria-label="CONEX Fuel"><img src="/conex-station-visits/assets/conex-logo.png" alt="" width="40" height="40"><span class="brand-name">CONEX</span><span class="brand-product">Fuel</span></div>
     <button class="help" id="help" type="button"><span class="help-icon" aria-hidden="true">?</span> Help</button>
   </div></header>
   <main class="wrap" id="content" tabindex="-1">
@@ -27,8 +27,8 @@
     <section id="welcome" hidden aria-labelledby="welcome-heading">
       <div class="welcome-grid">
         <div class="intro">
-          <h1 id="welcome-heading">Your station<br>visit pass<span class="gold">.</span></h1>
-          <p class="lead">Link a contactless card at a CONEX station and see each visit here when you tap.</p>
+          <h1 id="welcome-heading">Your fuel<br>pass<span class="gold">.</span></h1>
+          <p class="lead">Keep your fuel receipts in one place. Link a contactless card and use it to identify your purchase at the station.</p>
           <div class="join-actions">
             <button id="join" type="button" class="primary">Create my pass <span aria-hidden="true">→</span></button>
             <button id="restore-open" type="button" class="text-button">Restore membership</button>
@@ -39,16 +39,18 @@
       </div>
       <section aria-labelledby="station-guide" class="guide">
         <h2 id="station-guide">At the station</h2>
-        <ol class="steps"><li><strong>Show your code</strong><p>Open your pass and show the pairing code to the attendant.</p></li><li><strong>Tap your card</strong><p>Tap the card you want to use on the station reader to link it.</p></li><li><strong>See your visits</strong><p>Your first visit appears here. Use the same card when you return.</p></li></ol>
+        <ol class="steps"><li><strong>Show your code</strong><p>Open your pass and show the pairing code to the attendant.</p></li><li><strong>Tap your card</strong><p>Tap the card you want to use on the station reader to link it.</p></li><li><strong>Get your receipt</strong><p>When the attendant records your fuel sale, the amount, litres and receipt appear on your pass.</p></li></ol>
       </section>
     </section>
 
     <section id="pass" hidden aria-labelledby="pass-heading">
-      <h1 id="pass-heading" class="page-title">My visit pass</h1>
+      <h1 id="pass-heading" class="page-title">My fuel pass</h1>
       <div class="member-grid">
-        <article class="pass-card" aria-label="CONEX member pass">
+        <article class="pass-card" aria-label="CONEX fuel spending">
           <div class="pass-mark"><img src="/conex-station-visits/assets/conex-logo.png" width="42" height="42" alt=""><span>CONEX</span></div>
-          <div class="count"><span id="total">—</span><span id="count-label">recorded visits</span></div>
+          <p class="spend-label">Total fuel spend</p>
+          <div class="spend-value" id="fuel-spend">—</div>
+          <p class="pass-measures"><span id="fuel-litres">—</span><span aria-hidden="true"> · </span><span id="fuel-count">—</span></p>
           <div class="pass-foot"><span>Member pass</span><strong id="member-label"></strong></div>
         </article>
         <section class="link-panel" aria-labelledby="link-title">
@@ -70,14 +72,20 @@
         </div>
         <p id="recovery-feedback" role="status"></p>
       </section>
+      <section aria-labelledby="receipts-heading" class="history fuel-history">
+        <div class="section-head"><h2 id="receipts-heading">Fuel receipts</h2><button type="button" id="refresh" class="quiet">Refresh <span aria-hidden="true">↻</span></button></div>
+        <div id="sales"></div>
+        <p id="empty-sales" class="empty"></p>
+        <p id="sales-range" class="updated" hidden></p>
+      </section>
       <section aria-labelledby="history-heading" class="history">
-        <div class="section-head"><h2 id="history-heading">Visit history</h2><button type="button" id="refresh" class="quiet">Refresh <span aria-hidden="true">↻</span></button></div>
+        <div class="section-head"><h2 id="history-heading">Station visits</h2><span class="visit-total"><span id="total">—</span> <span id="count-label">visits</span></span></div>
         <ul id="visits"></ul>
         <p id="empty-history" class="empty"></p>
         <p id="updated" class="updated"></p>
       </section>
     </section>
-    <noscript><p class="loading">Enable JavaScript to open your CONEX visit pass.</p></noscript>
+    <noscript><p class="loading">Enable JavaScript to open your CONEX fuel pass.</p></noscript>
     <p id="announcement" class="sr-only" role="status" aria-live="polite"></p>
   </main>
 
@@ -94,10 +102,10 @@
   </dialog>
   <dialog id="help-dialog" aria-labelledby="help-title">
     <div class="dialog-head"><h2 id="help-title">Using your pass</h2><button id="close-help" class="close" aria-label="Close help" type="button">×</button></div>
-    <h3>At the station</h3><p>Show the pairing code from your pass to the attendant, then tap your card. After linking, tap the same card on the visit reader each time you stop by. Some cards change their identifier between taps. If a return visit is missing, ask the attendant to check the card.</p>
-    <h3>Your pass on this phone</h3><p>Your pass stays in this browser. Save your recovery key when you create the pass. Use Restore membership with that key if you change phones, install the app, or clear browser data. Visit tracking does not start a payment.</p>
+    <h3>At the station</h3><p>Show the pairing code from your pass to the attendant, then tap your card. After linking, tap the same card before the attendant confirms your fuel sale. Some cards change their identifier between taps. If a return visit is missing, ask the attendant to check the card.</p>
+    <h3>Your pass on this phone</h3><p>Your pass stays in this browser. Save your recovery key when you create the pass. Use Restore membership with that key if you change phones, install the app, or clear browser data. Pay the attendant using your chosen tender. The linked card identifies which pass receives the fuel receipt.</p>
     <h3>Add to your home screen</h3><p>On iPhone, open this page in Safari, tap Share and choose Add to Home Screen. On Android, choose Install app or Add to Home screen from your browser menu. For a new pass, install first and create the pass from its icon.</p>
-    <button id="install" class="primary" type="button" hidden>Install CONEX Visits <span aria-hidden="true">↓</span></button>
+    <button id="install" class="primary" type="button" hidden>Install CONEX Fuel <span aria-hidden="true">↓</span></button>
   </dialog>
 </body>
 </html>

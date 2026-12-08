@@ -1,8 +1,8 @@
 {
   "id": "/conex-station-visits/",
-  "name": "CONEX Visits",
-  "short_name": "CONEX Visits",
-  "description": "Your CONEX station visit pass and visit history",
+  "name": "CONEX Fuel Pass",
+  "short_name": "CONEX Fuel",
+  "description": "Your CONEX fuel receipts, spending and station visits",
   "lang": "en",
   "start_url": "/conex-station-visits/",
   "scope": "/conex-station-visits/",

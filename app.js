@@ -12,6 +12,7 @@ let changing = false;
 let revision = 0;
 let noticeSource = "";
 let installPrompt = null;
+let lastReceiptSet = null;
 
 function notice(message, source = "sync", canRetry = true) {
   noticeSource = message ? source : "";
@@ -75,6 +76,8 @@ function signedOut() {
   el("member-label").textContent = "";
   el("total").textContent = "—";
   el("visits").replaceChildren();
+  el("sales").replaceChildren();
+  lastReceiptSet = null;
   el("pair-block").hidden = true;
 }
 
@@ -121,6 +124,60 @@ function showVisits(rows) {
   el("visits").replaceChildren(items);
 }
 
+const money = new Intl.NumberFormat("en-SL", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const quantity = new Intl.NumberFormat("en-SL", {maximumFractionDigits: 3});
+const tenderNames = {cash: "Cash", mobile_money: "Mobile money", external_card: "External card payment"};
+
+function receiptElement(sale) {
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  const left = document.createElement("span");
+  const right = document.createElement("span");
+  const title = document.createElement("strong");
+  title.textContent = sale.fuel + " · " + quantity.format(sale.volumeMl / 1000) + " L";
+  const location = document.createElement("small");
+  location.textContent = sale.station + (sale.scope === "qa" ? " · Verification sale" : "");
+  const amount = document.createElement("strong");
+  amount.textContent = "NLe " + money.format(sale.amountMinor / 100);
+  const date = new Date(sale.postedAt);
+  const timestamp = document.createElement("small");
+  timestamp.textContent = shortDate.format(date) + " · " + shortTime.format(date);
+  left.append(title, location); right.append(amount, timestamp); summary.append(left, right);
+  const lines = document.createElement("dl");
+  for (const [label, value] of [
+    ["Receipt", sale.reference], ["Unit price", "NLe " + money.format(sale.priceMinor / 100) + " / L"],
+    ["Pump", sale.pumpId], ["Tender", tenderNames[sale.tender] || sale.tender]
+  ]) {
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = label; dd.textContent = value; lines.append(dt, dd);
+  }
+  details.append(summary, lines);
+  return details;
+}
+
+function renderFuel(data) {
+  const totals = data.saleTotals;
+  const available = totals?.currency === "SLE" && Number.isSafeInteger(totals.amountMinor) &&
+    Number.isSafeInteger(totals.volumeMl) && Number.isSafeInteger(totals.saleCount) && Array.isArray(data.sales);
+  el("fuel-spend").textContent = available ? "NLe " + money.format(totals.amountMinor / 100) : "—";
+  el("fuel-litres").textContent = available ? quantity.format(totals.volumeMl / 1000) + " L" : "—";
+  el("fuel-count").textContent = available ? totals.saleCount + (totals.saleCount === 1 ? " purchase" : " purchases") : "—";
+  const rows = available ? data.sales : [];
+  const receiptSet = JSON.stringify([data.memberLabel, rows.map(s => s.reference)]);
+  if (receiptSet !== lastReceiptSet) {
+    const open = new Set([...el("sales").querySelectorAll("details[open]")].map(d => d.dataset.ref));
+    const entries = rows.map(s => {
+      const d = receiptElement(s); d.dataset.ref = s.reference; d.open = open.has(s.reference); return d;
+    });
+    el("sales").replaceChildren(...entries);
+    lastReceiptSet = receiptSet;
+  }
+  el("empty-sales").hidden = rows.length > 0;
+  el("empty-sales").textContent = available ? "Your linked fuel purchases will appear here." : "Fuel receipts are temporarily unavailable.";
+  el("sales-range").hidden = !available || rows.length >= totals.saleCount;
+  el("sales-range").textContent = available && totals.saleCount > rows.length ? "Showing the latest " + rows.length + " receipts." : "";
+}
+
 function profile(data) {
   if (!data || typeof data.memberLabel !== "string" || typeof data.linked !== "boolean" ||
       !Number.isSafeInteger(data.total) || data.total < 0 || !Array.isArray(data.visits) ||
@@ -139,13 +196,13 @@ function profile(data) {
   el("pass").hidden = false;
   el("member-label").textContent = data.memberLabel;
   el("total").textContent = data.total.toLocaleString();
-  el("count-label").textContent = data.total === 1 ? "recorded visit" : "recorded visits";
+  el("count-label").textContent = data.total === 1 ? "visit" : "visits";
   el("link-state").textContent = data.linked ? "Linked" : "Unlinked";
   el("link-state").classList.toggle("linked", data.linked);
-  el("link-title").textContent = data.linked ? "Ready for your next visit" : "Link your card";
+  el("link-title").textContent = data.linked ? "Ready at the pump" : "Link your card";
   if (data.linked) {
     pairing = null;
-    el("link-description").textContent = "Tap your linked card on the visit reader each time you stop at a participating CONEX station.";
+    el("link-description").textContent = "Tap your linked card before the attendant confirms the fuel sale to receive the receipt here.";
   } else if (pairing) {
     el("link-description").textContent = "Show this code to the attendant, then tap your card on the station reader.";
   } else if (!old || old.linked || !el("link-description").textContent.includes("expired")) {
@@ -153,6 +210,7 @@ function profile(data) {
   }
   showPairing();
   showVisits(data.visits);
+  renderFuel(data);
   el("empty-history").hidden = data.visits.length > 0;
   el("empty-history").textContent = data.total > 0 ? "No recent visits to display." : "Your first recorded station visit will appear here.";
   const range = data.total > data.visits.length && data.visits.length
@@ -171,11 +229,11 @@ function handleFailure(error, source) {
   }
   let message;
   if (!navigator.onLine) {
-    message = member ? "You’re offline. Showing the last visit update." : "You’re offline. Connect to open your pass.";
+    message = member ? "You’re offline. Showing the last saved update." : "You’re offline. Connect to open your pass.";
   } else if (source === "action" && error.status) {
     message = error.message;
   } else {
-    message = member ? "Couldn’t update your pass. Showing the last visit update." : "Couldn’t reach the member service. Try again.";
+    message = member ? "Couldn’t update your pass. Showing the last saved update." : "Couldn’t reach the member service. Try again.";
   }
   if (!member && el("welcome").hidden) el("loading").hidden = true;
   notice(message, source, source !== "action");
