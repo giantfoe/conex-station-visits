@@ -1,0 +1,328 @@
+import {fetchMember} from "./member-transport.js";
+
+const el = (id) => document.getElementById(id);
+const shortDate = new Intl.DateTimeFormat(undefined, {year: "numeric", month: "short", day: "numeric"});
+const shortTime = new Intl.DateTimeFormat(undefined, {hour: "numeric", minute: "2-digit"});
+let member = null;
+let pairing = null;
+let recoveryKey = null;
+let lastSync = null;
+let watching = false;
+let changing = false;
+let revision = 0;
+let noticeSource = "";
+let installPrompt = null;
+
+function notice(message, source = "sync", canRetry = true) {
+  noticeSource = message ? source : "";
+  el("notice-text").textContent = message;
+  el("notice").hidden = !message;
+  el("retry").hidden = !canRetry;
+}
+
+function announce(message) {
+  el("announcement").textContent = message;
+}
+
+async function request(action, fields = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const options = {method: action ? "POST" : "GET", cache: "no-store", signal: controller.signal};
+    if (action) {
+      options.headers = {"Content-Type": "application/json"};
+      options.body = JSON.stringify({action, ...fields});
+    }
+    const {response, data} = await fetchMember(options, action);
+    if (!response.ok) {
+      const error = new Error(typeof data?.error === "string" ? data.error : "The member service is unavailable.");
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function revealKey(visible) {
+  el("recovery-value").textContent = visible ? recoveryKey : "";
+  el("recovery-value").hidden = !visible;
+  el("toggle-recovery").textContent = visible ? "Hide key" : "Show key";
+  el("toggle-recovery").setAttribute("aria-expanded", String(visible));
+  if (visible) el("dismiss-recovery").hidden = false;
+}
+
+function setRecovery(key, restored = false) {
+  recoveryKey = typeof key === "string" && key.length ? key : null;
+  revealKey(false);
+  el("recovery").hidden = !recoveryKey;
+  el("dismiss-recovery").hidden = true;
+  el("recovery-feedback").textContent = "";
+  el("recovery-title").textContent = restored ? "Save your new recovery key" : "Save your recovery key";
+  el("recovery-detail").textContent = restored
+    ? "Your previous key has expired. Save this replacement before leaving this page and keep it private."
+    : "Save this private key before leaving this page. It opens the same pass on another phone or browser. Only show the pairing code to the attendant.";
+}
+
+function signedOut() {
+  setRecovery(null);
+  member = pairing = lastSync = null;
+  el("loading").hidden = true;
+  el("pass").hidden = true;
+  el("welcome").hidden = false;
+  el("code").textContent = "";
+  el("member-label").textContent = "";
+  el("total").textContent = "—";
+  el("visits").replaceChildren();
+  el("pair-block").hidden = true;
+}
+
+function buttonState() {
+  el("join").disabled = changing || !navigator.onLine;
+  el("pair").disabled = changing || !navigator.onLine;
+  el("restore-submit").disabled = changing || !navigator.onLine;
+  el("refresh").disabled = watching || changing || !navigator.onLine;
+  el("retry").disabled = watching || changing || !navigator.onLine;
+}
+
+function showPairing() {
+  if (pairing && pairing.expires <= Date.now()) {
+    pairing = null;
+    announce("Pairing code expired. Show a new code to continue.");
+    el("link-description").textContent = "Your code expired. Show a new code when the attendant is ready.";
+  }
+  el("pair-block").hidden = !pairing;
+  el("pair").hidden = Boolean(member?.linked || pairing);
+  el("code").textContent = pairing ? pairing.code : "";
+  if (pairing) {
+    const seconds = Math.ceil((pairing.expires - Date.now()) / 1000);
+    el("expiry").textContent = "Expires in " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  }
+}
+
+function showVisits(rows) {
+  const items = document.createDocumentFragment();
+  for (const row of rows) {
+    const item = document.createElement("li");
+    const station = document.createElement("strong");
+    station.textContent = row.station;
+    const time = document.createElement("time");
+    const date = new Date(row.visitedAt);
+    time.dateTime = date.toISOString();
+    const day = document.createElement("span");
+    day.textContent = shortDate.format(date);
+    const hour = document.createElement("span");
+    hour.textContent = shortTime.format(date);
+    time.append(day, hour);
+    item.append(station, time);
+    items.append(item);
+  }
+  el("visits").replaceChildren(items);
+}
+
+function profile(data) {
+  if (!data || typeof data.memberLabel !== "string" || typeof data.linked !== "boolean" ||
+      !Number.isSafeInteger(data.total) || data.total < 0 || !Array.isArray(data.visits) ||
+      !data.visits.every(row => row && typeof row.station === "string" && Number.isFinite(new Date(row.visitedAt).getTime()))) {
+    throw new Error("The member service returned an incomplete visit record.");
+  }
+  const old = member;
+  if (old && old.memberLabel !== data.memberLabel) {
+    pairing = null;
+    setRecovery(null);
+  }
+  member = {memberLabel: data.memberLabel, linked: data.linked, total: data.total};
+  lastSync = new Date();
+  el("loading").hidden = true;
+  el("welcome").hidden = true;
+  el("pass").hidden = false;
+  el("member-label").textContent = data.memberLabel;
+  el("total").textContent = data.total.toLocaleString();
+  el("count-label").textContent = data.total === 1 ? "recorded visit" : "recorded visits";
+  el("link-state").textContent = data.linked ? "Linked" : "Unlinked";
+  el("link-state").classList.toggle("linked", data.linked);
+  el("link-title").textContent = data.linked ? "Ready for your next visit" : "Link your card";
+  if (data.linked) {
+    pairing = null;
+    el("link-description").textContent = "Tap your linked card on the visit reader each time you stop at a participating CONEX station.";
+  } else if (pairing) {
+    el("link-description").textContent = "Show this code to the attendant, then tap your card on the station reader.";
+  } else if (!old || old.linked || !el("link-description").textContent.includes("expired")) {
+    el("link-description").textContent = "Show your pairing code to the attendant, then tap your contactless card on the station reader.";
+  }
+  showPairing();
+  showVisits(data.visits);
+  el("empty-history").hidden = data.visits.length > 0;
+  el("empty-history").textContent = data.total > 0 ? "No recent visits to display." : "Your first recorded station visit will appear here.";
+  const range = data.total > data.visits.length && data.visits.length
+    ? "Showing the latest " + data.visits.length + " of " + data.total.toLocaleString() + " visits. " : "";
+  el("updated").textContent = range + "Last checked at " + shortTime.format(lastSync);
+  if (old && !old.linked && data.linked) announce("Your card is linked. " + data.total + " recorded visits.");
+  else if (old && old.total !== data.total) announce("Visit history updated. " + data.total + " recorded visits.");
+}
+
+function handleFailure(error, source) {
+  if (error.status === 401) {
+    const lost = !!member || source === "action";
+    signedOut();
+    notice(lost ? "Your browser session ended. Use your latest recovery key to restore your pass." : "", "session", false);
+    return;
+  }
+  let message;
+  if (!navigator.onLine) {
+    message = member ? "You’re offline. Showing the last visit update." : "You’re offline. Connect to open your pass.";
+  } else if (source === "action" && error.status) {
+    message = error.message;
+  } else {
+    message = member ? "Couldn’t update your pass. Showing the last visit update." : "Couldn’t reach the member service. Try again.";
+  }
+  if (!member && el("welcome").hidden) el("loading").hidden = true;
+  notice(message, source, source !== "action");
+}
+
+async function sync() {
+  if (watching || changing || document.hidden) return;
+  if (!navigator.onLine) {
+    handleFailure(new Error("Offline"), "sync");
+    buttonState();
+    return;
+  }
+  const current = revision;
+  watching = true;
+  buttonState();
+  try {
+    const data = await request();
+    if (current !== revision) return;
+    profile(data);
+    if (noticeSource !== "action") notice("");
+  } catch (error) {
+    if (current === revision) handleFailure(error, "sync");
+  } finally {
+    watching = false;
+    buttonState();
+  }
+}
+
+async function change(action, fields = {}) {
+  if (changing || !navigator.onLine) return;
+  ++revision;
+  changing = true;
+  notice("");
+  buttonState();
+  try {
+    const data = await request(action, fields);
+    if (action === "join" || action === "restore") {
+      profile(data);
+      setRecovery(data.recoveryCode, action === "restore");
+      if (data.sessionPersistenceFailed) {
+        notice("Your browser could not save this session. Save the recovery key before leaving this page.", "action", false);
+      }
+      if (action === "restore") el("restore-dialog").close();
+      el("pass-heading").setAttribute("tabindex", "-1");
+      el("pass-heading").focus();
+      announce(action === "restore" ? "Your membership has been restored. Save the replacement recovery key." : "Your visit pass is ready.");
+    } else {
+      const expires = new Date(data?.expiresAt).getTime();
+      if (!data || typeof data.code !== "string" || !data.code.length || !Number.isFinite(expires) || expires <= Date.now()) {
+        throw new Error("Unable to open this pairing code.");
+      }
+      pairing = {code: data.code, expires};
+      el("link-description").textContent = "Show this code to the attendant, then tap your card on the station reader.";
+      showPairing();
+      announce("Your pairing code is " + data.code.split("").join(" ") + ".");
+    }
+  } catch (error) {
+    if (action === "restore") {
+      const errorField = el("restore-error");
+      errorField.textContent = error.status ? error.message : "Couldn’t restore your pass. Check your connection and try again.";
+      errorField.hidden = false;
+      el("restore-key").setAttribute("aria-invalid", String(error.status === 401));
+    } else {
+      handleFailure(error, "action");
+    }
+  } finally {
+    changing = false;
+    buttonState();
+  }
+}
+
+el("join").addEventListener("click", () => change("join"));
+el("restore-open").addEventListener("click", () => {
+  el("restore-dialog").showModal();
+  el("restore-key").focus();
+});
+el("restore-close").addEventListener("click", () => el("restore-dialog").close());
+el("restore-dialog").addEventListener("close", () => {
+  el("restore-key").value = "";
+  el("restore-key").removeAttribute("aria-invalid");
+  el("restore-error").hidden = true;
+  el("restore-error").textContent = "";
+});
+el("restore-form").addEventListener("submit", event => {
+  event.preventDefault();
+  el("restore-error").hidden = true;
+  el("restore-key").removeAttribute("aria-invalid");
+  change("restore", {recoveryCode: el("restore-key").value});
+});
+el("toggle-recovery").addEventListener("click", () => revealKey(el("recovery-value").hidden));
+el("copy-recovery").addEventListener("click", async () => {
+  if (!recoveryKey) return;
+  const keyToCopy = recoveryKey;
+  try {
+    await navigator.clipboard.writeText(keyToCopy);
+    if (keyToCopy !== recoveryKey) return;
+    el("recovery-feedback").textContent = "Recovery key copied.";
+    el("dismiss-recovery").hidden = false;
+  } catch {
+    if (keyToCopy !== recoveryKey) return;
+    revealKey(true);
+    el("recovery-feedback").textContent = "Select and copy the key above.";
+  }
+});
+el("dismiss-recovery").addEventListener("click", () => {
+  setRecovery(null);
+  el("pass-heading").setAttribute("tabindex", "-1");
+  el("pass-heading").focus();
+  announce("Recovery key dismissed.");
+});
+window.addEventListener("pagehide", () => {
+  setRecovery(null);
+  el("restore-key").value = "";
+});
+el("pair").addEventListener("click", () => change("pair"));
+el("retry").addEventListener("click", sync);
+el("refresh").addEventListener("click", sync);
+el("help").addEventListener("click", () => el("help-dialog").showModal());
+el("close-help").addEventListener("click", () => el("help-dialog").close());
+el("help-dialog").addEventListener("click", (event) => {
+  if (event.target === el("help-dialog")) {
+    const rect = event.target.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) event.target.close();
+  }
+});
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  el("install").hidden = false;
+});
+el("install").addEventListener("click", async () => {
+  if (!installPrompt) return;
+  const prompt = installPrompt;
+  installPrompt = null;
+  el("install").hidden = true;
+  await prompt.prompt();
+});
+window.addEventListener("appinstalled", () => { installPrompt = null; el("install").hidden = true; });
+window.addEventListener("online", sync);
+window.addEventListener("offline", () => { handleFailure(new Error("Offline"), "sync"); buttonState(); });
+window.addEventListener("pageshow", sync);
+window.addEventListener("focus", sync);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) revealKey(false);
+  else { showPairing(); sync(); }
+});
+setInterval(() => { if (member && !document.hidden) sync(); }, 7000);
+setInterval(() => { if (pairing && !document.hidden) showPairing(); }, 1000);
+if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/conex-station-visits/sw.js", {scope: "/conex-station-visits/"}).catch(() => {});
+sync();

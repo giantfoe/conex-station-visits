@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://hmhqgkdocetzoeowkito.supabase.co; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#fbfaf6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="Your CONEX visit pass. Link a contactless card at the station and keep track of your visits.">
+  <link rel="icon" href="/conex-station-visits/assets/conex-favicon.png">
+  <link rel="apple-touch-icon" href="/conex-station-visits/assets/apple-touch-icon.png">
+  <link rel="manifest" href="/conex-station-visits/manifest.webmanifest">
+  <link rel="stylesheet" href="/conex-station-visits/app.css">
+  <title>CONEX Visits</title>
+  <script type="module" src="/conex-station-visits/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="top"><div class="wrap nav">
+    <div class="brand" aria-label="CONEX Visits"><img src="/conex-station-visits/assets/conex-logo.png" alt="" width="40" height="40"><span class="brand-name">CONEX</span><span class="brand-product">Visits</span></div>
+    <button class="help" id="help" type="button"><span class="help-icon" aria-hidden="true">?</span> Help</button>
+  </div></header>
+  <main class="wrap" id="content" tabindex="-1">
+    <div id="notice" role="status" hidden><p id="notice-text"></p><button type="button" id="retry">Retry</button></div>
+    <div id="loading" class="loading" role="status">Opening your visit pass…</div>
+    <section id="welcome" hidden aria-labelledby="welcome-heading">
+      <div class="welcome-grid">
+        <div class="intro">
+          <h1 id="welcome-heading">Your station<br>visit pass<span class="gold">.</span></h1>
+          <p class="lead">Link a contactless card at a CONEX station and see each visit here when you tap.</p>
+          <div class="join-actions">
+            <button id="join" type="button" class="primary">Create my pass <span aria-hidden="true">→</span></button>
+            <button id="restore-open" type="button" class="text-button">Restore membership</button>
+          </div>
+          <p class="privacy-note">No name or phone number needed.</p>
+        </div>
+        <figure class="station-photo"><img src="/conex-station-visits/assets/conex-station-photo.webp" alt="The yellow and blue canopy above a CONEX station forecourt" width="1440" height="960"></figure>
+      </div>
+      <section aria-labelledby="station-guide" class="guide">
+        <h2 id="station-guide">At the station</h2>
+        <ol class="steps"><li><strong>Show your code</strong><p>Open your pass and show the pairing code to the attendant.</p></li><li><strong>Tap your card</strong><p>Tap the card you want to use on the station reader to link it.</p></li><li><strong>See your visits</strong><p>Your first visit appears here. Use the same card when you return.</p></li></ol>
+      </section>
+    </section>
+
+    <section id="pass" hidden aria-labelledby="pass-heading">
+      <h1 id="pass-heading" class="page-title">My visit pass</h1>
+      <div class="member-grid">
+        <article class="pass-card" aria-label="CONEX member pass">
+          <div class="pass-mark"><img src="/conex-station-visits/assets/conex-logo.png" width="42" height="42" alt=""><span>CONEX</span></div>
+          <div class="count"><span id="total">—</span><span id="count-label">recorded visits</span></div>
+          <div class="pass-foot"><span>Member pass</span><strong id="member-label"></strong></div>
+        </article>
+        <section class="link-panel" aria-labelledby="link-title">
+          <span id="link-state" class="tag">Unlinked</span>
+          <h2 id="link-title">Link your card</h2>
+          <p id="link-description">Show your pairing code to the attendant, then tap your contactless card on the station reader.</p>
+          <div id="pair-block" hidden><span class="code" id="code" aria-label="Pairing code"></span><span id="expiry"></span></div>
+          <button id="pair" type="button" class="primary">Show pairing code <span aria-hidden="true">→</span></button>
+        </section>
+      </div>
+      <section id="recovery" class="recovery" hidden aria-labelledby="recovery-title">
+        <h2 id="recovery-title">Save your recovery key</h2>
+        <p id="recovery-detail">Save this private key before leaving this page. It opens the same pass on another phone or browser. Only show the pairing code to the attendant.</p>
+        <code id="recovery-value" class="recovery-value" hidden></code>
+        <div class="recovery-actions">
+          <button type="button" id="toggle-recovery" class="text-button" aria-expanded="false" aria-controls="recovery-value">Show key</button>
+          <button type="button" id="copy-recovery" class="text-button">Copy key</button>
+          <button type="button" id="dismiss-recovery" class="text-button" hidden>I’ve saved it</button>
+        </div>
+        <p id="recovery-feedback" role="status"></p>
+      </section>
+      <section aria-labelledby="history-heading" class="history">
+        <div class="section-head"><h2 id="history-heading">Visit history</h2><button type="button" id="refresh" class="quiet">Refresh <span aria-hidden="true">↻</span></button></div>
+        <ul id="visits"></ul>
+        <p id="empty-history" class="empty"></p>
+        <p id="updated" class="updated"></p>
+      </section>
+    </section>
+    <noscript><p class="loading">Enable JavaScript to open your CONEX visit pass.</p></noscript>
+    <p id="announcement" class="sr-only" role="status" aria-live="polite"></p>
+  </main>
+
+  <dialog id="restore-dialog" aria-labelledby="restore-title">
+    <div class="dialog-head"><h2 id="restore-title">Restore membership</h2><button id="restore-close" type="button" class="close" aria-label="Close restore">×</button></div>
+    <p>Enter your private recovery key to move your pass and visit history here. Your previous browser session will end, and you’ll receive a new key.</p>
+    <form id="restore-form" method="dialog">
+      <label for="restore-key">Recovery key</label>
+      <input id="restore-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="characters" required maxlength="64" aria-describedby="restore-hint restore-error">
+      <p id="restore-hint">Enter all six groups. Spaces and hyphens are accepted.</p>
+      <p id="restore-error" role="alert" hidden></p>
+      <button id="restore-submit" class="primary" type="submit">Restore pass <span aria-hidden="true">→</span></button>
+    </form>
+  </dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <div class="dialog-head"><h2 id="help-title">Using your pass</h2><button id="close-help" class="close" aria-label="Close help" type="button">×</button></div>
+    <h3>At the station</h3><p>Show the pairing code from your pass to the attendant, then tap your card. After linking, tap the same card on the visit reader each time you stop by. Some cards change their identifier between taps. If a return visit is missing, ask the attendant to check the card.</p>
+    <h3>Your pass on this phone</h3><p>Your pass stays in this browser. Save your recovery key when you create the pass. Use Restore membership with that key if you change phones, install the app, or clear browser data. Visit tracking does not start a payment.</p>
+    <h3>Add to your home screen</h3><p>On iPhone, open this page in Safari, tap Share and choose Add to Home Screen. On Android, choose Install app or Add to Home screen from your browser menu. For a new pass, install first and create the pass from its icon.</p>
+    <button id="install" class="primary" type="button" hidden>Install CONEX Visits <span aria-hidden="true">↓</span></button>
+  </dialog>
+</body>
+</html>
