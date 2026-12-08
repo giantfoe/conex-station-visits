@@ -19,16 +19,21 @@
   <a class="skip" href="#content">Skip to content</a>
   <header class="top"><div class="wrap nav">
     <div class="brand" aria-label="CONEX Fuel"><img src="/conex-station-visits/assets/conex-logo.png" alt="" width="40" height="40"><span class="brand-name">CONEX</span><span class="brand-product">Fuel</span></div>
+    <nav class="app-nav" id="app-nav" aria-label="Fuel app navigation" hidden>
+      <a href="#wallet" data-screen="wallet"><span aria-hidden="true" class="nav-glyph glyph-wallet"></span>Wallet<span id="pending-dot" aria-hidden="true" hidden></span></a>
+      <a href="#card" data-screen="card"><span aria-hidden="true" class="nav-glyph glyph-card"></span>Card</a>
+      <a href="#activity" data-screen="activity"><span aria-hidden="true" class="nav-glyph glyph-history"></span>Activity</a>
+    </nav>
     <button class="help" id="help" type="button"><span class="help-icon" aria-hidden="true">?</span> Help</button>
   </div></header>
   <main class="wrap" id="content" tabindex="-1">
     <div id="notice" role="status" hidden><p id="notice-text"></p><button type="button" id="retry">Retry</button></div>
-    <div id="loading" class="loading" role="status">Opening your visit pass…</div>
+    <div id="loading" class="loading" role="status">Opening your fuel wallet…</div>
     <section id="welcome" hidden aria-labelledby="welcome-heading">
       <div class="welcome-grid">
         <div class="intro">
           <h1 id="welcome-heading">Your fuel<br>wallet<span class="gold">.</span></h1>
-          <p class="lead">Buy petrol or diesel with your CONEX prepaid balance and keep a receipt for every linked purchase.</p>
+          <p class="lead">Pay for petrol or diesel from your prepaid balance. Link your card at the station and approve the exact amount on your phone.</p>
           <div class="join-actions">
             <button id="join" type="button" class="primary">Create my pass <span aria-hidden="true">→</span></button>
             <button id="restore-open" type="button" class="text-button">Restore membership</button>
@@ -44,30 +49,31 @@
     </section>
 
     <section id="pass" hidden aria-labelledby="pass-heading">
-      <h1 id="pass-heading" class="page-title">My fuel wallet</h1>
-      <div class="member-grid">
-        <article class="pass-card" aria-label="CONEX prepaid wallet">
-          <div class="pass-mark"><img src="/conex-station-visits/assets/conex-logo.png" width="42" height="42" alt=""><span>CONEX</span></div>
-          <p class="spend-label" id="balance-label">Prepaid balance</p>
-          <div class="spend-value" id="wallet-balance">—</div>
-          <p class="pass-measures"><span id="fuel-litres">—</span><span aria-hidden="true"> · </span><span id="fuel-count">—</span></p>
-          <div class="pass-foot"><span>Funding ID</span><strong id="member-label"></strong></div>
-        </article>
-        <section class="link-panel" aria-labelledby="link-title">
-          <span id="link-state" class="tag">Unlinked</span>
-          <h2 id="link-title">Link your card</h2>
-          <p id="link-description">Show your pairing code to the attendant, then tap your contactless card on the station reader.</p>
-          <div id="pair-block" hidden><span class="code" id="code" aria-label="Pairing code"></span><span id="expiry"></span></div>
-          <button id="pair" type="button" class="primary">Show pairing code <span aria-hidden="true">→</span></button>
-        </section>
+      <div class="page-toolbar">
+        <h1 id="pass-heading" class="page-title" tabindex="-1">My fuel wallet</h1>
+        <button type="button" id="refresh" class="quiet" aria-label="Refresh wallet and activity">Refresh <span aria-hidden="true">↻</span></button>
       </div>
-      <section class="wallet-actions" id="wallet-panel" aria-label="Pay with CONEX">
-        <label id="scope-field" class="scope-field" hidden>Wallet <select id="wallet-scope"><option value="pilot">CONEX prepaid</option><option value="qa">Verification wallet</option></select></label>
-        <div id="pay-requests"></div>
-        <div id="tap-permits"></div>
+      <label id="scope-field" class="scope-field" hidden>Wallet <select id="wallet-scope"><option value="pilot">CONEX prepaid</option><option value="qa">Verification wallet</option></select></label>
+      <div class="payment-attention" aria-label="Payment requests"><div id="pay-requests"></div></div>
+      <p id="wallet-message" role="status" aria-live="polite"></p>
+
+      <section id="screen-wallet" aria-label="Wallet overview">
+        <div class="wallet-grid">
+          <article class="balance-face" aria-label="CONEX prepaid wallet">
+            <div class="wallet-emblem"><img src="/conex-station-visits/assets/conex-logo.png" width="42" height="42" alt=""><span>CONEX</span></div>
+            <p class="spend-label" id="balance-label">Prepaid balance</p>
+            <div class="spend-value" id="wallet-balance">—</div>
+          </article>
+          <div class="wallet-shortcuts">
+            <a href="#card" class="card-shortcut"><span class="mini-card" aria-hidden="true"><img src="/conex-station-visits/assets/conex-logo.png" width="22" height="22" alt=""></span><span><strong>My fuel card</strong><small id="wallet-card-state">Checking card status…</small></span><b aria-hidden="true">›</b></a>
+            <a href="#activity" class="card-shortcut"><span class="shortcut-symbol" aria-hidden="true"><span class="nav-glyph glyph-history"></span></span><span><strong>Activity</strong><small>Wallet entries and fuel receipts</small></span><b aria-hidden="true">›</b></a>
+          </div>
+        </div>
+        <section class="wallet-actions" id="wallet-panel" aria-label="Pay with CONEX">
+          <div id="tap-permits"></div>
         <details id="tap-form-panel" class="wallet-box" hidden>
           <summary>Authorise my next tap</summary>
-          <p>Choose your station, fuel and exact amount. One matching tap can use your balance in the next two minutes.</p>
+          <p>Choose the station, fuel grade and exact amount. A matching tap can spend that amount once within two minutes.</p>
           <form id="tap-form">
             <label>Station<select id="tap-site" required></select></label>
             <label>Fuel<select id="tap-fuel" required></select></label>
@@ -75,10 +81,9 @@
             <button id="tap-authorise" class="primary" type="submit">Authorise one tap</button>
           </form>
         </details>
-        <details class="wallet-box"><summary>Add funds</summary><p>Give your funding ID above to CONEX when you top up. Your balance updates after the operator confirms the funds received.</p></details>
-        <details class="wallet-box"><summary>Wallet activity</summary><div id="wallet-entries"></div></details>
-        <p id="wallet-message" role="status" aria-live="polite"></p>
-      </section>
+
+          <details class="wallet-box" id="add-funds"><summary>Add funds</summary><p>Give CONEX your funding ID when you top up. The operator credits your wallet after confirming the funds received.</p><code class="funding-code" id="wallet-funding-id"></code></details>
+        </section>
       <section id="recovery" class="recovery" hidden aria-labelledby="recovery-title">
         <h2 id="recovery-title">Save your recovery key</h2>
         <p id="recovery-detail">Save this private key before leaving this page. It opens the same pass on another phone or browser. Only show the pairing code to the attendant.</p>
@@ -90,8 +95,31 @@
         </div>
         <p id="recovery-feedback" role="status"></p>
       </section>
+
+      </section>
+
+      <section id="screen-card" hidden aria-label="Fuel card and linking">
+        <div class="card-grid">
+          <article class="fuel-card-face" aria-label="My CONEX fuel card">
+            <div class="card-top"><div class="wallet-emblem"><img src="/conex-station-visits/assets/conex-logo.png" width="42" height="42" alt=""><span>CONEX</span></div><span class="card-kind">Fuel card</span></div>
+            <div class="card-middle"><span id="link-state" class="tag">Unlinked</span></div>
+            <div class="card-funding"><span>CONEX funding ID</span><strong id="member-label"></strong></div>
+          </article>
+        <section class="link-panel" aria-labelledby="link-title">
+          <h2 id="link-title">Link your card</h2>
+          <p id="link-description">Show your pairing code to the attendant, then tap your contactless card on the station reader.</p>
+          <div id="pair-block" hidden><span class="code" id="code" aria-label="Pairing code"></span><span id="expiry"></span></div>
+          <button id="pair" type="button" class="primary">Show pairing code <span aria-hidden="true">→</span></button>
+        </section>
+        </div>
+        <div class="card-note"><h2>Using your funding ID</h2><p>Share this ID with CONEX to add funds to your prepaid balance. Keep your recovery key private.</p></div>
+      </section>
+
+      <section id="screen-activity" hidden aria-label="Wallet and station activity">
+        <div class="activity-summary"><div><span>Fuel purchased</span><strong id="fuel-litres">—</strong></div><div><span>Fuel transactions</span><strong id="fuel-count">—</strong></div></div>
+        <section class="wallet-ledger" aria-labelledby="wallet-activity-title"><h2 id="wallet-activity-title">Wallet activity</h2><div id="wallet-entries"></div></section>
       <section aria-labelledby="receipts-heading" class="history fuel-history">
-        <div class="section-head"><h2 id="receipts-heading">Fuel receipts</h2><button type="button" id="refresh" class="quiet">Refresh <span aria-hidden="true">↻</span></button></div>
+        <div class="section-head"><h2 id="receipts-heading">Fuel receipts</h2></div>
         <p class="sales-summary">Total fuel spend <strong id="fuel-spend">—</strong></p>
         <div id="sales"></div>
         <p id="empty-sales" class="empty"></p>
@@ -102,6 +130,8 @@
         <ul id="visits"></ul>
         <p id="empty-history" class="empty"></p>
         <p id="updated" class="updated"></p>
+      </section>
+
       </section>
     </section>
     <noscript><p class="loading">Enable JavaScript to open your CONEX fuel pass.</p></noscript>

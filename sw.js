@@ -1,4 +1,4 @@
-const CACHE = "conex-visits-static-bbbf1a116abe-8dd859b002ddf03f";
+const CACHE = "conex-visits-static-bbbf1a116abe-a3f6e81b320a747b";
 const PUBLIC = ["/conex-station-visits/", "/conex-station-visits/app.css", "/conex-station-visits/app.js", "/conex-station-visits/wallet.js", "/conex-station-visits/member-transport.js", "/conex-station-visits/manifest.webmanifest", "/conex-station-visits/assets/conex-logo.png", "/conex-station-visits/assets/conex-favicon.png", "/conex-station-visits/assets/conex-station-photo.webp", "/conex-station-visits/assets/dm-sans.woff2", "/conex-station-visits/assets/icon-192.png", "/conex-station-visits/assets/icon-512.png", "/conex-station-visits/assets/apple-touch-icon.png"];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(PUBLIC)).then(() => self.skipWaiting()));

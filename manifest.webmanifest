@@ -1,8 +1,8 @@
 {
   "id": "/conex-station-visits/",
-  "name": "CONEX Fuel Pass",
+  "name": "CONEX Fuel Wallet",
   "short_name": "CONEX Fuel",
-  "description": "Your CONEX fuel receipts, spending and station visits",
+  "description": "Your prepaid fuel wallet, linked card, payment approvals and receipts",
   "lang": "en",
   "start_url": "/conex-station-visits/",
   "scope": "/conex-station-visits/",

@@ -16,6 +16,23 @@ let installPrompt = null;
 let lastReceiptSet = null;
 const wallet = createWallet(request, sync);
 
+const screens = {wallet: "My fuel wallet", card: "My fuel card", activity: "Activity"};
+function showScreen(moveFocus = false) {
+  const fragment = location.hash.slice(1);
+  const current = Object.hasOwn(screens, fragment) ? fragment : "wallet";
+  for (const screen of Object.keys(screens)) el("screen-" + screen).hidden = screen !== current;
+  for (const link of el("app-nav").querySelectorAll("a")) {
+    if (link.dataset.screen === current) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  el("pass-heading").textContent = screens[current];
+  if (moveFocus && member) {
+    revealKey(false);
+    window.scrollTo(0, 0);
+    el("pass-heading").focus({preventScroll: true});
+  }
+}
+
 function notice(message, source = "sync", canRetry = true) {
   noticeSource = message ? source : "";
   el("notice-text").textContent = message;
@@ -73,6 +90,10 @@ function signedOut() {
   member = pairing = lastSync = null;
   el("loading").hidden = true;
   el("pass").hidden = true;
+  el("app-nav").hidden = true;
+  document.body.classList.remove("has-app-nav");
+  el("wallet-funding-id").textContent = "";
+  el("pending-dot").hidden = true;
   el("welcome").hidden = false;
   el("code").textContent = "";
   el("member-label").textContent = "";
@@ -197,7 +218,15 @@ function profile(data) {
   el("loading").hidden = true;
   el("welcome").hidden = true;
   el("pass").hidden = false;
+  el("app-nav").hidden = false;
+  document.body.classList.add("has-app-nav");
+  showScreen();
   el("member-label").textContent = data.memberLabel;
+  el("wallet-funding-id").textContent = data.memberLabel;
+  el("wallet-card-state").textContent = data.linked ? "Linked and ready at the station" : "Link a contactless card at the station";
+  const pendingCount = (data.pendingPayments || []).filter(payment => payment.status === "pending" && Date.parse(payment.expiresAt) > Date.now()).length;
+  el("pending-dot").hidden = pendingCount === 0;
+  el("app-nav").querySelector('[data-screen="wallet"]').setAttribute("aria-label", pendingCount ? "Wallet, payment awaiting approval" : "Wallet");
   el("total").textContent = data.total.toLocaleString();
   el("count-label").textContent = data.total === 1 ? "visit" : "visits";
   el("link-state").textContent = data.linked ? "Linked" : "Unlinked";
@@ -205,7 +234,7 @@ function profile(data) {
   el("link-title").textContent = data.linked ? "Ready at the pump" : "Link your card";
   if (data.linked) {
     pairing = null;
-    el("link-description").textContent = "Tap your linked card before the attendant confirms the fuel sale to receive the receipt here.";
+    el("link-description").textContent = "Tap your linked card at the station. Approve the fuel and exact amount in your wallet, or authorise your next tap in advance.";
   } else if (pairing) {
     el("link-description").textContent = "Show this code to the attendant, then tap your card on the station reader.";
   } else if (!old || old.linked || !el("link-description").textContent.includes("expired")) {
@@ -275,6 +304,7 @@ async function change(action, fields = {}) {
   try {
     const data = await request(action, fields);
     if (action === "join" || action === "restore") {
+      if (data.recoveryCode && location.hash) history.replaceState(history.state, "", "#wallet");
       profile(data);
       setRecovery(data.recoveryCode, action === "restore");
       if (data.sessionPersistenceFailed) {
@@ -376,6 +406,7 @@ el("install").addEventListener("click", async () => {
   await prompt.prompt();
 });
 window.addEventListener("appinstalled", () => { installPrompt = null; el("install").hidden = true; });
+window.addEventListener("hashchange", () => showScreen(true));
 window.addEventListener("online", sync);
 window.addEventListener("offline", () => { handleFailure(new Error("Offline"), "sync"); buttonState(); });
 window.addEventListener("pageshow", sync);
