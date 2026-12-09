@@ -145,8 +145,10 @@ export function createWallet(request, sync) {
     el("tap-authorise").disabled = busy || !navigator.onLine || !account?.balanceMinor;
     const items=(account?.entries || []).map(e=>{
       const line=node("div",undefined,"wallet-entry");
-      const label=node("span", e.kind==="credit" ? (demo ? "Demo fuel credit" : "Top-up") : (demo ? "Demo fuel payment" : "Fuel payment"));
+      const description=e.virtualCard ? "Virtual card payment" : e.kind==="credit" ? (demo ? "Demo fuel credit" : "Top-up") : (demo ? "Demo fuel payment" : "Fuel payment");
+      const label=node("span",description);
       label.append(node("small",(e.station || "CONEX") + " · " + at(e.postedAt)));
+      if(e.virtualCard && e.reference) label.append(node("small",e.reference));
       line.append(label,node("strong",(e.kind==="credit"?"+":"−")+price(Math.abs(e.amountMinor))));return line;
     });
     el("wallet-entries").replaceChildren(...(items.length ? items : [node("p",account ? "No wallet activity yet." : "Wallet activity is unavailable.")]));
