@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#48240e">
+  <meta name="description" content="Marula Quay Station’s CONEX presentation board. View demo fuel sales, pump prices and receipts from the station ledger.">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Marula Quay Station · CONEX Sierra Leone</title>
+  <link rel="icon" href="./assets/conex-favicon.png">
+  <link rel="preload" href="./assets/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./station.css">
+  <script type="module" src="./station.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#overview">Skip to station overview</a>
+  <header class="topbar">
+    <div class="wrap nav-inner">
+      <a href="#overview" class="brand" aria-label="CONEX Stations home"><img src="./assets/lion.png" width="38" height="44" alt=""><strong>CONEX</strong><span>Stations</span></a>
+      <nav aria-label="Station navigation"><a href="#forecourt">Fuel &amp; pumps</a><a href="#receipts">Receipts</a></nav>
+      <a class="wallet-link" href="https://giantfoe.github.io/conex-station-visits/#wallet"><span class="wallet-icon" aria-hidden="true"></span>Customer wallet</a>
+    </div>
+  </header>
+  <main class="wrap" id="overview">
+    <section class="hero" aria-labelledby="station-name">
+      <div class="hero-text">
+        <div class="station-meta"><span class="gold-dash"></span>Station 01<span class="meta-dot">·</span>Sierra Leone</div>
+        <h1 id="station-name">Marula Quay <br>Station</h1>
+        <p class="terminal"><span class="terminal-icon" aria-hidden="true"></span>Linked terminal <strong>Urovo i9200</strong></p>
+      </div>
+      <figure class="hero-image"><img src="./assets/conex-station-photo.webp" alt="Yellow and blue canopy of the CONEX Bandama forecourt" width="1440" height="960" fetchpriority="high"><figcaption>Bandama forecourt</figcaption></figure>
+    </section>
+
+    <section class="activity" aria-labelledby="activity-title">
+      <div class="section-heading"><h2 id="activity-title">Station activity</h2>
+        <div class="feed-controls"><span id="feed-state" class="feed-state" role="status">Connecting</span><button type="button" id="refresh" class="refresh" aria-label="Refresh station data" title="Refresh station data">↻</button></div>
+      </div>
+      <div class="metrics">
+        <div><p>Demo fuel sales</p><strong id="revenue" class="metric"><span class="unit">NLe</span> <span>—</span></strong></div>
+        <div><p>Fuel sold</p><strong id="litres" class="metric"><span>—</span> <span class="unit">L</span></strong></div>
+        <div><p>Receipts</p><strong id="count" class="metric">—</strong></div>
+      </div>
+      <p id="updated" class="update-note">Waiting for the Marula Quay demo ledger.</p>
+      <noscript>Enable JavaScript to load the station ledger and estimate a fill.</noscript>
+    </section>
+
+    <div class="details-grid">
+      <section id="forecourt" class="panel pumps" aria-labelledby="pumps-title">
+        <div class="panel-heading"><h2 id="pumps-title">Fuel &amp; pumps</h2><span class="panel-meta">NLe per litre</span></div>
+        <div class="grade-selector" role="group" aria-label="Choose fuel for the estimate">
+          <button type="button" class="grade petrol" data-fuel="Petrol" aria-pressed="true" disabled>
+            <span class="grade-name"><span class="fuel-mark" aria-hidden="true"></span>Petrol</span><span class="grade-price">—</span><span class="pump-label">Pump —</span><span class="stock"></span>
+          </button>
+          <button type="button" class="grade diesel" data-fuel="Diesel" aria-pressed="false" disabled>
+            <span class="grade-name"><span class="fuel-mark" aria-hidden="true"></span>Diesel</span><span class="grade-price">—</span><span class="pump-label">Pump —</span><span class="stock"></span>
+          </button>
+        </div>
+        <div class="estimate"><h3>Estimate a fill</h3>
+          <div class="estimate-fields">
+            <label for="budget">Budget <span class="money-input"><span>NLe</span><input id="budget" type="text" inputmode="decimal" value="400" maxlength="15" autocomplete="off" aria-describedby="calc-note"></span></label>
+            <div class="volume"><span>Estimated litres</span><output for="budget" id="estimate-output">—</output></div>
+          </div>
+          <p id="calc-note" class="calc-note">Enter a budget to calculate litres at the selected pump.</p>
+        </div>
+      </section>
+      <section id="receipts" class="panel receipts" aria-labelledby="receipts-title">
+        <div class="panel-heading"><h2 id="receipts-title">Latest receipts</h2><span class="panel-meta">Demo ledger</span></div>
+        <table><thead><tr><th scope="col">Fuel / reference</th><th scope="col">Litres</th><th scope="col">Total</th></tr></thead><tbody id="receipt-rows"><tr><td colspan="3">Waiting for station data.</td></tr></tbody></table>
+        <a class="dashboard-link" href="https://hmhqgkdocetzoeowkito.supabase.co/functions/v1/conex-dashboard?verification=1">Open HQ dashboard</a>
+      </section>
+    </div>
+  </main>
+  <footer class="wrap"><span>CONEX Energy Sierra Leone</span><span>Marula Quay <span aria-hidden="true">/</span> Presentation station</span></footer>
+</body>
+</html>
