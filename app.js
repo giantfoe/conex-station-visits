@@ -436,17 +436,22 @@ el("copy-device-code").addEventListener("click", async () => {
     if (deviceLink === current) el("device-link-feedback").textContent = "Select and copy the code above.";
   }
 });
-el("device-link-close").addEventListener("click", () => el("device-link-dialog").close());
+function closeDeviceEntry() {
+  history.replaceState(history.state, "", "#wallet");
+  el("device-link-dialog").close();
+  showScreen();
+  el(member ? "pass-heading" : "open-existing-wallet").focus();
+}
+el("device-link-close").addEventListener("click", closeDeviceEntry);
+el("device-link-dialog").addEventListener("cancel", event => {
+  event.preventDefault();
+  closeDeviceEntry();
+});
 el("device-link-dialog").addEventListener("close", () => {
   el("device-link-input").value = "";
   el("device-link-error").textContent = "";
   el("device-link-error").hidden = true;
   el("device-link-input").removeAttribute("aria-invalid");
-  if (location.hash === "#link-device") {
-    history.replaceState(history.state, "", "#wallet");
-    showScreen();
-    el(member ? "pass-heading" : "open-existing-wallet").focus();
-  }
 });
 el("device-link-form").addEventListener("submit", event => {
   event.preventDefault();
