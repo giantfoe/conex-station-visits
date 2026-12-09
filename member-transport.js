@@ -3,6 +3,13 @@ const MEMBER_URL = "https://hmhqgkdocetzoeowkito.supabase.co/functions/v1/conex-
 const STORAGE_KEY = "conex.visits.session.97d350e75fd5f8a0";
 let temporarySession = null;
 
+window.addEventListener("storage", event => {
+  if (event.key === STORAGE_KEY || event.key === null) {
+    temporarySession = null;
+    window.dispatchEvent(new Event("conex-member-session-changed"));
+  }
+});
+
 function currentSession() {
   if (temporarySession) return temporarySession;
   try { return localStorage.getItem(STORAGE_KEY); }
@@ -19,7 +26,7 @@ function ensureWritableStorage() {
 }
 
 export async function fetchMember(options, action) {
-  const newSession = action === "join" || action === "restore";
+  const newSession = action === "join" || action === "restore" || action === "redeemDeviceLink";
   if (newSession && !ensureWritableStorage()) {
     return {response: {ok: false, status: 400}, data: {error: "Enable site storage in this browser to keep your membership on this device."}};
   }
@@ -31,7 +38,7 @@ export async function fetchMember(options, action) {
     ...options, headers, credentials: "omit", mode: "cors", redirect: "error", referrerPolicy: "no-referrer"
   });
   const data = await response.json().catch(() => null);
-  if (response.status === 401 && action !== "restore" && sentSession && currentSession() === sentSession) {
+  if (response.status === 401 && action !== "restore" && action !== "redeemDeviceLink" && sentSession && currentSession() === sentSession) {
     temporarySession = null;
     try {
       if (localStorage.getItem(STORAGE_KEY) === sentSession) localStorage.removeItem(STORAGE_KEY);
@@ -40,6 +47,9 @@ export async function fetchMember(options, action) {
   if (data && typeof data === "object") {
     const session = data.memberSession;
     delete data.memberSession;
+    if (response.ok && action === "redeemDeviceLink" && currentSession() && currentSession() !== sentSession) {
+      return {response: {ok: false, status: 409}, data: {error: "The wallet open in this browser changed. Open the link in a separate browser profile."}};
+    }
     if (response.ok && newSession && typeof session === "string" && /^[a-zA-Z0-9._~-]{16,1024}$/.test(session)) {
       try {
         localStorage.setItem(STORAGE_KEY, session);
@@ -50,6 +60,8 @@ export async function fetchMember(options, action) {
         temporarySession = session;
         data.sessionPersistenceFailed = true;
       }
+    } else if (response.ok && action === "redeemDeviceLink" && !(sentSession && data.alreadyLinked === true)) {
+      return {response: {ok: false, status: 502}, data: {error: "The service did not return a session for this device. Generate a new code in the original wallet and try again."}};
     } else if (response.ok && newSession && (!sentSession || action === "restore")) {
       data.sessionPersistenceFailed = true;
     }

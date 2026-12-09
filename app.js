@@ -14,6 +14,7 @@ let revision = 0;
 let noticeSource = "";
 let installPrompt = null;
 let lastReceiptSet = null;
+let deviceLink = null;
 const wallet = createWallet(request, sync);
 
 const screens = {wallet: "My fuel wallet", card: "My fuel card", activity: "Activity"};
@@ -26,6 +27,17 @@ function showScreen(moveFocus = false) {
     else link.removeAttribute("aria-current");
   }
   el("pass-heading").textContent = screens[current];
+  if (fragment === "link-device") {
+    const currentWallet = el("device-link-current");
+    currentWallet.hidden = !member;
+    currentWallet.textContent = member ? "Wallet " + member.memberLabel + " is already open here. To open another wallet, use a separate browser profile." : "";
+    if (!el("device-link-dialog").open) {
+      el("device-link-dialog").showModal();
+      el("device-link-input").focus();
+    }
+    return;
+  }
+  if (el("device-link-dialog").open) el("device-link-dialog").close();
   if (moveFocus && member) {
     revealKey(false);
     window.scrollTo(0, 0);
@@ -87,6 +99,9 @@ function setRecovery(key, restored = false) {
 
 function signedOut() {
   setRecovery(null);
+  clearDeviceLink();
+  el("device-link-panel").open = false;
+  el("revoke-devices").hidden = true;
   member = pairing = lastSync = null;
   el("loading").hidden = true;
   el("pass").hidden = true;
@@ -103,14 +118,48 @@ function signedOut() {
   lastReceiptSet = null;
   wallet.clear();
   el("pair-block").hidden = true;
+  showScreen();
 }
 
 function buttonState() {
   el("join").disabled = changing || !navigator.onLine;
   el("pair").disabled = changing || !navigator.onLine;
   el("restore-submit").disabled = changing || !navigator.onLine;
+  el("device-link-submit").disabled = changing || !navigator.onLine;
+  el("generate-device-code").disabled = changing || !navigator.onLine;
+  el("revoke-devices").disabled = changing || !navigator.onLine;
   el("refresh").disabled = watching || changing || !navigator.onLine;
   el("retry").disabled = watching || changing || !navigator.onLine;
+}
+
+function clearDeviceLink() {
+  deviceLink = null;
+  el("device-link-result").hidden = true;
+  el("device-link-value").textContent = "";
+  el("device-link-expiry").textContent = "";
+  el("device-link-feedback").textContent = "";
+  el("generate-device-code").textContent = "Generate device code";
+}
+
+function showDeviceLink(data) {
+  const plain = String(data?.code || "").replace(/[-\s]/g, "").toUpperCase();
+  const expires = Date.parse(data?.expiresAt);
+  if (!/^[A-Z0-9]{12}$/.test(plain) || !Number.isFinite(expires) || expires <= Date.now()) {
+    throw new Error("The service returned an unusable device code. Generate another code.");
+  }
+  deviceLink = {code: plain.match(/.{4}/g).join("-"), expires};
+  el("device-link-result").hidden = false;
+  el("device-link-value").textContent = deviceLink.code;
+  el("device-link-expiry").textContent = "Use once before " + shortTime.format(expires) + ". Anyone with this code can open your wallet.";
+  el("generate-device-code").textContent = "Generate another code";
+  el("device-link-feedback").textContent = "Your private device code is ready.";
+}
+
+function checkDeviceLinkExpiry() {
+  if (deviceLink && deviceLink.expires <= Date.now()) {
+    clearDeviceLink();
+    el("device-link-feedback").textContent = "This code expired. Generate a new code.";
+  }
 }
 
 function showPairing() {
@@ -212,8 +261,10 @@ function profile(data) {
   if (old && old.memberLabel !== data.memberLabel) {
     pairing = null;
     setRecovery(null);
+    clearDeviceLink();
   }
   member = {memberLabel: data.memberLabel, linked: data.linked, total: data.total};
+  el("revoke-devices").hidden = data.canManageDevices !== true;
   lastSync = new Date();
   el("loading").hidden = true;
   el("welcome").hidden = true;
@@ -257,7 +308,7 @@ function handleFailure(error, source) {
   if (error.status === 401) {
     const lost = !!member || source === "action";
     signedOut();
-    notice(lost ? "Your browser session ended. Use your latest recovery key to restore your pass." : "", "session", false);
+    notice(lost ? "Your browser session ended. Choose Open my existing wallet to link it again, or use your recovery key." : "", "session", false);
     return;
   }
   let message;
@@ -297,13 +348,29 @@ async function sync() {
 
 async function change(action, fields = {}) {
   if (changing || !navigator.onLine) return;
-  ++revision;
+  const current = ++revision;
   changing = true;
   notice("");
   buttonState();
   try {
     const data = await request(action, fields);
-    if (action === "join" || action === "restore") {
+    if (current !== revision) return;
+    if (action === "createDeviceLink") {
+      showDeviceLink(data);
+    } else if (action === "revokeAdditionalDevices") {
+      clearDeviceLink();
+      el("device-link-feedback").textContent = "Other devices have been signed out and unused codes have expired.";
+    } else if (action === "redeemDeviceLink") {
+      history.replaceState(history.state, "", "#wallet");
+      profile(data);
+      if (data.sessionPersistenceFailed) {
+        notice("Your wallet is open for this visit. Allow site storage to keep it on this device.", "action", false);
+      } else if (data.alreadyLinked) {
+        notice("This wallet is already open here. Enter the code on your other device.", "action", false);
+      }
+      el("pass-heading").focus();
+      announce(data.alreadyLinked ? "This device already has this wallet." : "This device is linked to your wallet.");
+    } else if (action === "join" || action === "restore") {
       if (data.recoveryCode && location.hash) history.replaceState(history.state, "", "#wallet");
       profile(data);
       setRecovery(data.recoveryCode, action === "restore");
@@ -325,7 +392,15 @@ async function change(action, fields = {}) {
       announce("Your pairing code is " + data.code.split("").join(" ") + ".");
     }
   } catch (error) {
-    if (action === "restore") {
+    if (current !== revision) return;
+    if (action === "redeemDeviceLink") {
+      const field = el("device-link-error");
+      field.textContent = error.status ? error.message : "Couldn’t open your wallet. Check your connection and try again.";
+      field.hidden = false;
+      el("device-link-input").setAttribute("aria-invalid", String(error.status === 400 || error.status === 401));
+    } else if ((action === "createDeviceLink" || action === "revokeAdditionalDevices") && error.status !== 401) {
+      el("device-link-feedback").textContent = error.status ? error.message : "Couldn’t complete this request. Check your connection and try again.";
+    } else if (action === "restore") {
       const errorField = el("restore-error");
       errorField.textContent = error.status ? error.message : "Couldn’t restore your pass. Check your connection and try again.";
       errorField.hidden = false;
@@ -336,10 +411,59 @@ async function change(action, fields = {}) {
   } finally {
     changing = false;
     buttonState();
+    if (current !== revision) sync();
   }
 }
 
 el("join").addEventListener("click", () => change("join"));
+el("generate-device-code").addEventListener("click", () => {
+  el("device-link-feedback").textContent = "Generating a private code…";
+  change("createDeviceLink");
+});
+el("revoke-devices").addEventListener("click", () => {
+  if (window.confirm("Sign out all other devices and expire all unused device codes? This wallet will stay open here.")) {
+    change("revokeAdditionalDevices");
+  }
+});
+el("copy-device-code").addEventListener("click", async () => {
+  checkDeviceLinkExpiry();
+  const current = deviceLink;
+  if (!current) return;
+  try {
+    await navigator.clipboard.writeText(current.code);
+    if (deviceLink === current) el("device-link-feedback").textContent = "Device code copied.";
+  } catch {
+    if (deviceLink === current) el("device-link-feedback").textContent = "Select and copy the code above.";
+  }
+});
+el("device-link-close").addEventListener("click", () => el("device-link-dialog").close());
+el("device-link-dialog").addEventListener("close", () => {
+  el("device-link-input").value = "";
+  el("device-link-error").textContent = "";
+  el("device-link-error").hidden = true;
+  el("device-link-input").removeAttribute("aria-invalid");
+  if (location.hash === "#link-device") {
+    history.replaceState(history.state, "", "#wallet");
+    showScreen();
+    el(member ? "pass-heading" : "open-existing-wallet").focus();
+  }
+});
+el("device-link-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const input = el("device-link-input");
+  const code = input.value.trim().replace(/[-\s]/g, "").toUpperCase();
+  const field = el("device-link-error");
+  field.hidden = true;
+  input.removeAttribute("aria-invalid");
+  if (!/^[A-Z0-9]{12}$/.test(code)) {
+    field.textContent = "Enter the 12 characters from your other device.";
+    field.hidden = false;
+    input.setAttribute("aria-invalid", "true");
+    input.focus();
+    return;
+  }
+  change("redeemDeviceLink", {code: code.match(/.{4}/g).join("-")});
+});
 el("restore-open").addEventListener("click", () => {
   el("restore-dialog").showModal();
   el("restore-key").focus();
@@ -379,6 +503,8 @@ el("dismiss-recovery").addEventListener("click", () => {
   announce("Recovery key dismissed.");
 });
 window.addEventListener("pagehide", () => {
+  clearDeviceLink();
+  el("device-link-input").value = "";
   setRecovery(null);
   el("restore-key").value = "";
 });
@@ -408,14 +534,20 @@ el("install").addEventListener("click", async () => {
 window.addEventListener("appinstalled", () => { installPrompt = null; el("install").hidden = true; });
 window.addEventListener("hashchange", () => showScreen(true));
 window.addEventListener("online", sync);
+window.addEventListener("conex-member-session-changed", () => {
+  ++revision;
+  signedOut();
+  sync();
+});
 window.addEventListener("offline", () => { handleFailure(new Error("Offline"), "sync"); buttonState(); });
 window.addEventListener("pageshow", sync);
 window.addEventListener("focus", sync);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) revealKey(false);
-  else { showPairing(); sync(); }
+  else { showPairing(); checkDeviceLinkExpiry(); sync(); }
 });
 setInterval(() => { if (member && !document.hidden) sync(); }, 3500);
-setInterval(() => { if (pairing && !document.hidden) showPairing(); }, 1000);
+setInterval(() => { if (!document.hidden) { if (pairing) showPairing(); checkDeviceLinkExpiry(); } }, 1000);
 if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/conex-station-visits/sw.js", {scope: "/conex-station-visits/"}).catch(() => {});
+if (location.hash === "#link-device") showScreen();
 sync();

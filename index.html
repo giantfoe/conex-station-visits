@@ -35,7 +35,8 @@
           <h1 id="welcome-heading">Your fuel<br>wallet<span class="gold">.</span></h1>
           <p class="lead">Pay for petrol or diesel from your prepaid balance. Link your card at the station and approve the exact amount on your phone.</p>
           <div class="join-actions">
-            <button id="join" type="button" class="primary">Create my pass <span aria-hidden="true">→</span></button>
+            <a href="#link-device" id="open-existing-wallet" class="primary device-link-open">Open my existing wallet</a>
+            <button id="join" type="button" class="quiet">Create my pass</button>
             <button id="restore-open" type="button" class="text-button">Restore membership</button>
           </div>
           <p class="privacy-note">No name or phone number needed.</p>
@@ -84,6 +85,18 @@
 
           <details class="wallet-box" id="add-funds"><summary>Add funds</summary><p>Give CONEX your funding ID when you top up. The operator credits your wallet after confirming the funds received.</p><code class="funding-code" id="wallet-funding-id"></code></details>
         </section>
+        <details id="device-link-panel" class="wallet-box device-link-panel">
+          <summary>Link another device</summary>
+          <p>Use this wallet on another phone or browser. On that device, open CONEX Fuel and choose <strong>Open my existing wallet</strong>.</p>
+          <button type="button" id="generate-device-code" class="quiet">Generate device code</button>
+          <div id="device-link-result" hidden>
+            <code id="device-link-value" class="device-link-value"></code>
+            <p id="device-link-expiry"></p>
+            <button type="button" id="copy-device-code" class="text-button">Copy code</button>
+          </div>
+          <p id="device-link-feedback" role="status"></p>
+          <button type="button" id="revoke-devices" class="text-button" hidden>Sign out other devices</button>
+        </details>
       <section id="recovery" class="recovery" hidden aria-labelledby="recovery-title">
         <h2 id="recovery-title">Save your recovery key</h2>
         <p id="recovery-detail">Save this private key before leaving this page. It opens the same pass on another phone or browser. Only show the pairing code to the attendant.</p>
@@ -138,6 +151,17 @@
     <p id="announcement" class="sr-only" role="status" aria-live="polite"></p>
   </main>
 
+  <dialog id="device-link-dialog" aria-labelledby="device-link-title">
+    <div class="dialog-head"><h2 id="device-link-title">Open my existing wallet</h2><button id="device-link-close" type="button" class="close" aria-label="Close device linking">×</button></div>
+    <p id="device-link-instruction">On the device where your wallet is open, choose <strong>Link another device</strong> and generate a code. Enter it here within 10 minutes.</p>
+    <p id="device-link-current" role="status" hidden></p>
+    <form id="device-link-form">
+      <label for="device-link-input">Device link code</label>
+      <input id="device-link-input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="XXXX-XXXX-XXXX" aria-describedby="device-link-error" required>
+      <p id="device-link-error" role="alert" hidden></p>
+      <button id="device-link-submit" type="submit" class="primary">Link this device</button>
+    </form>
+  </dialog>
   <dialog id="restore-dialog" aria-labelledby="restore-title">
     <div class="dialog-head"><h2 id="restore-title">Restore membership</h2><button id="restore-close" type="button" class="close" aria-label="Close restore">×</button></div>
     <p>Enter your private recovery key to move your pass and visit history here. Your previous browser session will end, and you’ll receive a new key.</p>
@@ -152,7 +176,7 @@
   <dialog id="help-dialog" aria-labelledby="help-title">
     <div class="dialog-head"><h2 id="help-title">Using your pass</h2><button id="close-help" class="close" aria-label="Close help" type="button">×</button></div>
     <h3>At the station</h3><p>Show the pairing code from your pass to the attendant, then tap your card. After linking, tap the same card before the attendant confirms your fuel sale. Some cards change their identifier between taps. If a return visit is missing, ask the attendant to check the card.</p>
-    <h3>Your pass on this phone</h3><p>Your pass stays in this browser. Save your recovery key when you create the pass. Use Restore membership with that key if you change phones, install the app, or clear browser data. At a participating station, pay from your CONEX prepaid balance by approving the exact amount on this phone or authorising one matching tap in advance. Your bank account is never charged by this app.</p>
+    <h3>Your pass on another device</h3><p>Open your wallet and choose Link another device to use the same balance on a second phone or browser. Keep your recovery key for when you lose access to your devices.</p>
     <h3>Add to your home screen</h3><p>On iPhone, open this page in Safari, tap Share and choose Add to Home Screen. On Android, choose Install app or Add to Home screen from your browser menu. For a new pass, install first and create the pass from its icon.</p>
     <button id="install" class="primary" type="button" hidden>Install CONEX Fuel <span aria-hidden="true">↓</span></button>
   </dialog>
